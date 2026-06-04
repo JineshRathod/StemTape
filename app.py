@@ -466,12 +466,16 @@ def get_yt_info(url: str) -> dict:
     env["PYTHONUTF8"] = "1"
     cmd = [sys.executable, "-X", "utf8", "-m", "yt_dlp",
          "--dump-single-json", "--flat-playlist", "--no-warnings", "--quiet", 
-         "--legacyserverconnect", 
-         "--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-         "--extractor-args", "youtube:player_client=ios,android,web"]
+         "--legacyserverconnect"]
          
-    if os.path.exists("cookies.txt"):
-        cmd.extend(["--cookies", "cookies.txt"])
+    cookie_path = BASE_DIR / "cookies.txt"
+    if cookie_path.exists():
+        cmd.extend(["--cookies", str(cookie_path)])
+    else:
+        cmd.extend([
+            "--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "--extractor-args", "youtube:player_client=ios,android,web"
+        ])
         
     cmd.append(url)
     
