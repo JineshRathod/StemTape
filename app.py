@@ -599,10 +599,11 @@ def run_extraction(job_id: str, url: str, stem: str):
                         pass
 
             t_fact.join(timeout=8)
+            safe_title = re.sub(r'[^\w\s\-]', '', title)[:50]
             job.update(progress=100, status="done",
                 message=f"✅ Album done! {len(entries)} tracks zipped.",
                 output_file=str(zip_path),
-                download_name=f"{re.sub(chr(91)+r'[^\w\s\-]'+chr(93), '', title)[:50]}_{stem}_album.zip",
+                download_name=f"{safe_title}_{stem}_album.zip",
                 is_zip=True, fact=fact_result["fact"])
 
         else:
