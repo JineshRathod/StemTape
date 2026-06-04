@@ -97,6 +97,7 @@ def download_audio(url, output_path):
         },
         'legacyserverconnect': True,
         **_get_cookie_opts(),
+    }
     cookie_path = __import__("pathlib").Path(__file__).parent / "cookies.txt"
     if cookie_path.exists():
         ydl_opts["cookiefile"] = str(cookie_path)
