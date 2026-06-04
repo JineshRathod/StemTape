@@ -24,6 +24,14 @@
     .links a:hover{text-decoration:underline;}
     .flash{background:rgba(160,58,30,.2);border:1px solid var(--rust);color:var(--cream);padding:10px;margin-bottom:20px;border-radius:3px;font-size:12px;}
     *:focus-visible { outline: 2px dashed var(--amber); outline-offset: 3px; }
+    
+    .status-msg { font-size: 11px; margin-top: 5px; display: block; font-family: 'Courier Prime', monospace; }
+    .status-msg.error { color: #f44336; }
+    .status-msg.success { color: #4caf50; }
+    
+    .strength-meter { height: 4px; background: rgba(0,0,0,.5); border-radius: 2px; margin-top: 8px; overflow: hidden; display: flex; }
+    .strength-bar { height: 100%; width: 0; transition: width 0.3s ease, background 0.3s ease; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
   </style>
 </head>
 <body>
@@ -34,17 +42,107 @@
         <div class="flash">{{ messages[0] }}</div>
       {% endif %}
     {% endwith %}
-    <form method="POST" action="/register">
+    <form method="POST" action="/register" id="reg-form">
       <div class="input-group">
         <label for="username">Username</label>
-        <input type="text" id="username" name="username" required>
+        <input type="text" id="username" name="username" required autocomplete="off">
+        <span id="user-status" class="status-msg"></span>
       </div>
       <div class="input-group">
         <label for="password">Password</label>
         <input type="password" id="password" name="password" required>
+        <div class="strength-meter"><div id="strength-bar" class="strength-bar"></div></div>
+        <span id="pass-status" class="status-msg"></span>
       </div>
-      <button type="submit" class="btn">CREATE ACCOUNT</button>
+      <button type="submit" class="btn" id="submit-btn" disabled>CREATE ACCOUNT</button>
     </form>
+    
+    <script>
+      const userIn = document.getElementById('username');
+      const passIn = document.getElementById('password');
+      const userStat = document.getElementById('user-status');
+      const passStat = document.getElementById('pass-status');
+      const bar = document.getElementById('strength-bar');
+      const btn = document.getElementById('submit-btn');
+      
+      let userValid = false;
+      let passValid = false;
+      let debounceTimer;
+
+      function updateBtn() {
+        btn.disabled = !(userValid && passValid);
+      }
+
+      userIn.addEventListener('input', () => {
+        clearTimeout(debounceTimer);
+        const val = userIn.value.trim();
+        userValid = false;
+        updateBtn();
+        
+        if (val.length < 3) {
+          userStat.textContent = 'Username must be at least 3 characters.';
+          userStat.className = 'status-msg error';
+          return;
+        }
+        
+        userStat.textContent = 'Checking...';
+        userStat.className = 'status-msg';
+        
+        debounceTimer = setTimeout(async () => {
+          try {
+            const res = await fetch(`/api/check_username?username=${encodeURIComponent(val)}`);
+            const data = await res.json();
+            if (data.available) {
+              userStat.textContent = 'Username is available!';
+              userStat.className = 'status-msg success';
+              userValid = true;
+            } else {
+              userStat.textContent = 'Username is already taken.';
+              userStat.className = 'status-msg error';
+              userValid = false;
+            }
+            updateBtn();
+          } catch (e) {
+            userStat.textContent = 'Error checking username.';
+            userStat.className = 'status-msg error';
+          }
+        }, 500);
+      });
+
+      passIn.addEventListener('input', () => {
+        const val = passIn.value;
+        let score = 0;
+        if (val.length > 5) score++;
+        if (val.length > 8) score++;
+        if (/[A-Z]/.test(val)) score++;
+        if (/[0-9]/.test(val)) score++;
+        if (/[^A-Za-z0-9]/.test(val)) score++;
+        
+        passValid = score >= 3;
+        
+        if (val.length === 0) {
+          bar.style.width = '0%';
+          passStat.textContent = '';
+          passValid = false;
+        } else if (score <= 2) {
+          bar.style.width = '33%';
+          bar.style.background = '#f44336';
+          passStat.textContent = 'Weak: Add numbers, symbols, or uppercase.';
+          passStat.className = 'status-msg error';
+        } else if (score === 3 || score === 4) {
+          bar.style.width = '66%';
+          bar.style.background = '#ffeb3b';
+          passStat.textContent = 'Medium: Good enough, but could be stronger.';
+          passStat.className = 'status-msg success';
+        } else {
+          bar.style.width = '100%';
+          bar.style.background = '#4caf50';
+          passStat.textContent = 'Strong: Excellent password!';
+          passStat.className = 'status-msg success';
+        }
+        updateBtn();
+      });
+    </script>
     
     <div class="links">
       Already have an account? <a href="/login">Login here</a>

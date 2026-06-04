@@ -666,6 +666,14 @@ def register():
             return redirect(url_for("index"))
     return render_template("register.html")
 
+@app.route("/api/check_username")
+def check_username():
+    username = request.args.get("username", "").strip()
+    if not username:
+        return jsonify({"available": False})
+    user = User.query.filter_by(username=username).first()
+    return jsonify({"available": user is None})
+
 @app.route("/logout")
 @login_required
 def logout():
