@@ -92,7 +92,7 @@ def download_audio(url, output_path):
         # Use PO Token extractor plugin if installed (pip install yt-dlp-youtube-po-token)
         'extractor_args': {
             'youtube': {
-                'player_client': ['web', 'android'],
+                'player_client': ['ios', 'android', 'web'],
             }
         },
         'legacyserverconnect': True,

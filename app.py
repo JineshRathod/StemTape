@@ -460,7 +460,11 @@ def get_yt_info(url: str) -> dict:
     env["PYTHONUTF8"] = "1"
     result = subprocess.run(
         [sys.executable, "-X", "utf8", "-m", "yt_dlp",
-         "--dump-single-json", "--flat-playlist", "--no-warnings", "--quiet", "--legacyserverconnect", url],
+         "--dump-single-json", "--flat-playlist", "--no-warnings", "--quiet", 
+         "--legacyserverconnect", 
+         "--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+         "--extractor-args", "youtube:player_client=ios,android,web",
+         url],
         capture_output=True, text=True,
         encoding="utf-8", errors="replace", env=env, timeout=30,
     )
