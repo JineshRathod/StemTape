@@ -685,7 +685,10 @@ def logout():
 
 @app.route("/login/google")
 def google_login():
-    redirect_uri = url_for('google_authorize', _external=True)
+    if os.environ.get("SPACE_ID"):
+        redirect_uri = "https://jineshrathod-stemtape.hf.space/login/google/authorize"
+    else:
+        redirect_uri = url_for('google_authorize', _external=True)
     return google.authorize_redirect(redirect_uri)
 
 @app.route("/login/google/authorize")
