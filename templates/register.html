@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>STEMTAPE — Register</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=VT323&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    :root { --cream:#f5ead6;--paper:#ede0c4;--amber:#c8892a; --rust:#a03a1e;--olive:#5a6330;--tape:#2a1f0e; }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    body{background:var(--tape);font-family:'Courier Prime',monospace;color:var(--cream);min-height:100vh;display:flex;align-items:center;justify-content:center;}
+    body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:9999;
+      background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.07'/%3E%3C/svg%3E");opacity:.5}
+    .auth-card{background:linear-gradient(145deg,#2f2010,#1e1408);border:1px solid rgba(200,137,42,.3);border-radius:4px;padding:40px;width:100%;max-width:400px;text-align:center;box-shadow:0 8px 40px rgba(0,0,0,.6);}
+    .logo{font-family:'VT323',monospace;font-size:50px;color:var(--amber);letter-spacing:4px;margin-bottom:20px;text-shadow:2px 2px 0 var(--rust);}
+    .input-group{margin-bottom:20px;text-align:left;}
+    .input-group label{font-family:'Special Elite',cursive;font-size:11px;color:var(--amber);margin-bottom:8px;display:block;text-transform:uppercase;letter-spacing:2px;}
+    input[type="text"], input[type="password"]{width:100%;padding:12px;background:rgba(0,0,0,.4);border:1px solid rgba(200,137,42,.35);border-radius:3px;color:var(--cream);font-family:'Courier Prime',monospace;font-size:14px;outline:none;}
+    input:focus{border-color:var(--amber);box-shadow:0 0 0 3px rgba(200,137,42,.12);}
+    .btn{width:100%;padding:14px;background:linear-gradient(135deg,var(--rust),#7a2a10);border:1px solid rgba(200,137,42,.4);border-radius:3px;color:var(--cream);font-family:'VT323',monospace;font-size:20px;letter-spacing:2px;cursor:pointer;margin-top:10px;}
+    .btn:hover{background:linear-gradient(135deg,#c04525,var(--rust));}
+    .links{margin-top:20px;font-size:12px;}
+    .links a{color:var(--amber);text-decoration:none;}
+    .links a:hover{text-decoration:underline;}
+    .flash{background:rgba(160,58,30,.2);border:1px solid var(--rust);color:var(--cream);padding:10px;margin-bottom:20px;border-radius:3px;font-size:12px;}
+    *:focus-visible { outline: 2px dashed var(--amber); outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <div class="auth-card">
+    <div class="logo">STEMTAPE</div>
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        <div class="flash">{{ messages[0] }}</div>
+      {% endif %}
+    {% endwith %}
+    <form method="POST" action="/register">
+      <div class="input-group">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" required>
+      </div>
+      <div class="input-group">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" required>
+      </div>
+      <button type="submit" class="btn">CREATE ACCOUNT</button>
+    </form>
+    
+    <div class="links">
+      Already have an account? <a href="/login">Login here</a>
+    </div>
+  </div>
+</body>
+</html>

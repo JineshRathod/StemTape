@@ -1,0 +1,16 @@
+yt-dlp
+demucs
+spotipy
+pydub
+flask
+flask-cors
+static-ffmpeg
+reportlab
+waitress
+python-dotenv
+Flask-SQLAlchemy
+Flask-Login
+Authlib
+requests
+psycopg2-binary
+lyricsgenius

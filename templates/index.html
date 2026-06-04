@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STEMTAPE — Music Stem Extractor</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=VT323&family=Playfair+Display:ital@1&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --cream:#f5ead6;--paper:#ede0c4;--amber:#c8892a;
+      --rust:#a03a1e;--olive:#5a6330;--tape:#2a1f0e;
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    body{background:var(--tape);font-family:'Courier Prime',monospace;color:var(--cream);min-height:100vh;overflow-x:hidden}
+    body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:9999;
+      background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.07'/%3E%3C/svg%3E");opacity:.5}
+    body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:9998;
+      background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.035) 2px,rgba(0,0,0,.035) 4px)}
+    .wrapper{max-width:780px;margin:0 auto;padding:16px 20px 80px;animation:fadeIn .8s ease}
+    @keyframes fadeIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+
+    /* HEADER */
+    header{text-align:center;margin-bottom:20px}
+    .tape-reel{display:flex;justify-content:center;gap:30px;margin-bottom:12px}
+    .reel{width:42px;height:42px;border:3px solid var(--amber);border-radius:50%;position:relative;animation:spin 4s linear infinite}
+    .reel::before{content:'';position:absolute;inset:8px;border:2px solid var(--amber);border-radius:50%}
+    .reel::after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:8px;height:8px;background:var(--amber);border-radius:50%}
+    .reel:nth-child(2){animation-direction:reverse}
+    @keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+    .reel-paused .reel{animation-play-state:paused}
+    .logo{font-family:'VT323',monospace;font-size:clamp(40px,8vw,64px);color:var(--amber);letter-spacing:8px;line-height:1;text-shadow:3px 3px 0 var(--rust),5px 5px 0 rgba(160,58,30,.3)}
+    .tagline{font-family:'Special Elite',cursive;font-size:12px;color:var(--paper);letter-spacing:4px;text-transform:uppercase;margin-top:8px;opacity:.7}
+
+    /* DIVIDER */
+    .divider{display:flex;align-items:center;gap:12px;margin:28px 0}
+    .divider::before,.divider::after{content:'';flex:1;height:1px;background:linear-gradient(to right,transparent,var(--amber),transparent)}
+    .divider span{font-family:'VT323',monospace;font-size:20px;color:var(--amber)}
+
+    /* CARD */
+    .card{background:linear-gradient(145deg,#2f2010,#1e1408);border:1px solid rgba(200,137,42,.3);border-radius:4px;
+      padding:32px 28px;box-shadow:inset 0 1px 0 rgba(200,137,42,.15),0 8px 40px rgba(0,0,0,.6);position:relative;overflow:hidden}
+    .card::before{content:'';position:absolute;top:-60px;right:-60px;width:180px;height:180px;
+      background:radial-gradient(circle,rgba(200,137,42,.07),transparent 70%);pointer-events:none}
+    .label{font-family:'Special Elite',cursive;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--amber);margin-bottom:10px;display:block}
+
+    /* URL */
+    .url-group{margin-bottom:24px; margin-top: 16px;}
+    .url-wrap{position:relative;display:flex;align-items:center}
+    .url-icon{position:absolute;left:14px;font-size:17px;pointer-events:none;opacity:.5}
+    input[type="text"]{width:100%;padding:13px 13px 13px 44px;background:rgba(0,0,0,.4);
+      border:1px solid rgba(200,137,42,.35);border-radius:3px;color:var(--cream);
+      font-family:'Courier Prime',monospace;font-size:14px;outline:none;transition:border-color .3s,box-shadow .3s}
+    input[type="text"]::placeholder{color:rgba(245,234,214,.3)}
+    input[type="text"]:focus{border-color:var(--amber);box-shadow:0 0 0 3px rgba(200,137,42,.12),inset 0 0 20px rgba(200,137,42,.05)}
+    .url-clear { position:absolute; right:14px; top:50%; transform:translateY(-50%); color:var(--amber); cursor:pointer; font-family:'Courier Prime',monospace; font-size:16px; opacity:0; pointer-events:none; transition:opacity .2s; z-index:10; background:transparent; border:none; outline:none; }
+    .url-clear.show { opacity:0.7; pointer-events:auto; }
+    .url-clear:hover { opacity:1; }
+    
+    /* A11Y FOCUS */
+    *:focus-visible { outline: 2px dashed var(--amber); outline-offset: 3px; }
+
+    /* STEMS */
+    .stem-group{margin-bottom:28px}
+    .stem-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:4px}
+    @media(min-width:560px){.stem-grid{grid-template-columns:repeat(5,1fr)}}
+    .stem-btn{background:rgba(0,0,0,.3);border:1px solid rgba(200,137,42,.25);border-radius:3px;
+      color:var(--paper);font-family:'Courier Prime',monospace;font-size:11px;
+      padding:10px 4px;cursor:pointer;transition:all .2s;
+      display:flex;flex-direction:column;align-items:center;gap:4px;
+      letter-spacing:1px;position:relative;min-height:44px;}
+    .stem-btn .icon{font-size:20px}
+    .stem-btn .stem-name{font-weight:700;font-size:10px}
+    .stem-btn .stem-desc{font-size:8px;opacity:.55;letter-spacing:0;line-height:1.3;text-align:center}
+    .stem-btn:hover{border-color:var(--amber);background:rgba(200,137,42,.08);color:var(--amber)}
+    .stem-btn.active{background:rgba(200,137,42,.15);border-color:var(--amber);color:var(--amber);box-shadow:0 0 12px rgba(200,137,42,.2)}
+    .stem-btn .tip{display:none;position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);
+      background:#1a1006;border:1px solid var(--amber);border-radius:3px;
+      padding:8px 12px;width:180px;font-size:11px;color:var(--cream);
+      line-height:1.5;letter-spacing:0;text-align:left;z-index:100;box-shadow:0 4px 16px rgba(0,0,0,.6)}
+    .stem-btn .tip::after{content:'';position:absolute;top:100%;left:50%;transform:translateX(-50%);
+      border:6px solid transparent;border-top-color:var(--amber)}
+    .stem-btn:hover .tip{display:block}
+
+    /* WAVEFORM + EXTRACT */
+    .waveform{display:flex;align-items:center;justify-content:center;gap:3px;height:28px;margin:14px 0 6px}
+    .wave-bar{width:3px;background:var(--amber);border-radius:2px;opacity:.25;animation:wave 1.2s ease-in-out infinite}
+    .wave-bar:nth-child(1){height:30%;animation-delay:0s}.wave-bar:nth-child(2){height:60%;animation-delay:.1s}
+    .wave-bar:nth-child(3){height:90%;animation-delay:.2s}.wave-bar:nth-child(4){height:50%;animation-delay:.3s}
+    .wave-bar:nth-child(5){height:80%;animation-delay:.4s}.wave-bar:nth-child(6){height:40%;animation-delay:.5s}
+    .wave-bar:nth-child(7){height:70%;animation-delay:.6s}.wave-bar:nth-child(8){height:100%;animation-delay:.7s}
+    .wave-bar:nth-child(9){height:60%;animation-delay:.8s}.wave-bar:nth-child(10){height:35%;animation-delay:.9s}
+    .wave-bar:nth-child(11){height:75%;animation-delay:1s}.wave-bar:nth-child(12){height:45%;animation-delay:1.1s}
+    .waveform.active .wave-bar{opacity:.8}
+    @keyframes wave{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.4)}}
+    .extract-btn{width:100%;padding:15px;background:linear-gradient(135deg,var(--rust),#7a2a10);
+      border:1px solid rgba(200,137,42,.4);border-radius:3px;color:var(--cream);
+      font-family:'VT323',monospace;font-size:22px;letter-spacing:4px;
+      cursor:pointer;transition:all .3s;position:relative;overflow:hidden}
+    .extract-btn::after{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.08),transparent);pointer-events:none}
+    .extract-btn:hover:not(:disabled){background:linear-gradient(135deg,#c04525,var(--rust));box-shadow:0 4px 24px rgba(160,58,30,.5);transform:translateY(-1px)}
+    .extract-btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+
+    /* PROGRESS */
+    #progress-section{display:none;margin-top:24px}
+    .progress-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+    .progress-msg{font-family:'Special Elite',cursive;font-size:13px;color:var(--paper);flex:1}
+    .progress-pct{font-family:'VT323',monospace;font-size:22px;color:var(--amber)}
+    .progress-track{height:8px;background:rgba(0,0,0,.5);border:1px solid rgba(200,137,42,.2);border-radius:2px;overflow:hidden;margin-bottom:14px}
+    .progress-fill{height:100%;background:linear-gradient(90deg,var(--rust),var(--amber));border-radius:2px;width:0%;transition:width .6s ease;position:relative}
+    .progress-fill.done{transition:width .3s ease}
+    .progress-fill::after{content:'';position:absolute;right:0;top:0;width:20px;height:100%;background:rgba(255,255,255,.3);animation:shimmer 1s infinite}
+    .progress-fill.done::after{display:none}
+    @keyframes shimmer{0%{opacity:0}50%{opacity:1}100%{opacity:0}}
+    .tape-holes{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+    .tape-hole{width:11px;height:11px;border:2px solid rgba(200,137,42,.4);border-radius:50%;animation:pulse 1.4s ease-in-out infinite}
+    .tape-hole:nth-child(2){animation-delay:.2s}.tape-hole:nth-child(3){animation-delay:.4s}
+    .tape-holes.done .tape-hole{animation:none;border-color:rgba(90,99,48,.6)}
+    @keyframes pulse{0%,100%{border-color:rgba(200,137,42,.3)}50%{border-color:var(--amber);box-shadow:0 0 6px var(--amber)}}
+
+    /* FACT */
+    #fact-box{display:none;margin-top:12px;
+      background:rgba(200,137,42,.07);border:1px solid rgba(200,137,42,.2);border-radius:3px;padding:12px 16px;
+      animation:fadeIn .5s ease}
+    .fact-label{font-family:'Special Elite',cursive;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--amber);margin-bottom:5px}
+    .fact-text{font-size:12px;line-height:1.6;color:var(--paper);font-style:italic}
+
+    /* RESULT */
+    #result-section{display:none;margin-top:24px}
+    .result-box{background:rgba(90,99,48,.12);border:1px solid rgba(90,99,48,.5);border-radius:3px;padding:20px 22px;text-align:center}
+    .result-title{font-family:'Playfair Display',serif;font-style:italic;font-size:18px;color:var(--cream);margin-bottom:4px}
+    .result-stem{font-family:'VT323',monospace;font-size:30px;color:var(--amber);letter-spacing:3px;margin-bottom:16px}
+    .btn-row{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+    .download-btn{display:inline-flex;align-items:center;gap:8px;padding:12px 22px;
+      background:linear-gradient(135deg,var(--olive),#3e4720);border:1px solid rgba(90,99,48,.6);
+      border-radius:3px;color:var(--cream);font-family:'Courier Prime',monospace;
+      font-size:13px;font-weight:700;text-decoration:none;cursor:pointer;transition:all .3s;letter-spacing:2px}
+    .download-btn:hover{background:linear-gradient(135deg,#6e7a38,var(--olive));box-shadow:0 4px 20px rgba(90,99,48,.4);transform:translateY(-1px)}
+
+    /* LYRICS BUTTON GROUP */
+    .lyrics-group{display:inline-flex;gap:12px}
+    .lyrics-group button{display:inline-flex;align-items:center;gap:6px;padding:12px 16px;
+      background:linear-gradient(135deg,#5a3a8a,#3a2060);border:1px solid rgba(130,80,200,.4);border-radius:3px;
+      color:var(--cream);font-family:'Courier Prime',monospace;
+      font-size:13px;font-weight:700;cursor:pointer;transition:all .3s;letter-spacing:1px}
+    .lyrics-group button:hover:not(:disabled){background:linear-gradient(135deg,#6a4a9a,#4a3070);box-shadow:0 4px 20px rgba(130,80,200,.4);transform:translateY(-1px)}
+    .lyrics-group button:disabled{opacity:.5;cursor:not-allowed;transform:none}
+
+    /* ERROR */
+    #error-section{display:none;margin-top:18px}
+    .error-box{background:rgba(160,58,30,.12);border:1px solid rgba(160,58,30,.4);border-radius:3px;padding:16px 18px;font-size:12px;color:#e8907a;line-height:1.6;white-space:pre-wrap}
+
+    /* FOOTER */
+    .footer{text-align:center;margin-top:44px;opacity:.25}
+    .footer p{font-family:'VT323',monospace;font-size:15px;letter-spacing:3px;color:var(--amber)}
+
+    /* TOAST & FLOATING HINT */
+    .toast {
+      position: fixed;
+      bottom: -80px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(135deg, var(--rust), #7a2a10);
+      color: var(--cream);
+      padding: 12px 24px;
+      border-radius: 4px;
+      font-family: 'Courier Prime', monospace;
+      font-size: 14px;
+      border: 1px solid rgba(200,137,42,.4);
+      box-shadow: 0 4px 20px rgba(0,0,0,0.6);
+      transition: bottom 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      z-index: 10000;
+      opacity: 0.95;
+    }
+    .toast.show {
+      bottom: 30px;
+    }
+    .floating-hint {
+      position: absolute;
+      top: -5px;
+      right: 0;
+      background: rgba(200,137,42,.15);
+      border: 1px solid var(--amber);
+      color: var(--amber);
+      padding: 4px 10px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-family: 'Special Elite', cursive;
+      letter-spacing: 1px;
+      animation: floatHint 3s ease-in-out infinite;
+      pointer-events: none;
+    }
+    @keyframes floatHint {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+
+    /* ANIMATIONS & COLLAPSE */
+    .ui-collapsible {
+      transition: max-height 0.6s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s ease, transform 0.5s ease;
+      max-height: 500px;
+      opacity: 1;
+      transform: translateY(0);
+      overflow: hidden;
+    }
+    .ui-collapsible.collapsed {
+      max-height: 0;
+      opacity: 0;
+      transform: translateY(-20px);
+      pointer-events: none;
+    }
+
+    .music-note {
+      position: fixed;
+      top: 0;
+      left: 0;
+      font-size: 42px;
+      color: var(--cream);
+      pointer-events: none;
+      z-index: 9999;
+      opacity: 0;
+      filter: drop-shadow(0 0 12px var(--amber)) drop-shadow(0 0 6px var(--rust));
+    }
+  </style>
+</head>
+<body>
+<div id="toastMessage" class="toast"></div>
+<div class="wrapper">
+
+    {% if user and user.is_authenticated %}
+    <div style="position: absolute; top: 15px; right: 20px; font-size: 12px; color: var(--amber); z-index: 1000;">
+      Logged in as <strong style="color: var(--cream);">{{ user.username }}</strong> | <a href="/logout" style="color: var(--rust); text-decoration: none;">Logout</a>
+    </div>
+    {% endif %}
+
+  <header>
+    <div class="tape-reel" id="reelAnim">
+      <div class="reel"></div><div class="reel"></div>
+    </div>
+    <div class="logo">STEMTAPE</div>
+    <div class="tagline">AI-Powered Music Stem Extractor</div>
+  </header>
+
+  <div class="divider"><span>◈</span></div>
+
+  <div class="card">
+    <div class="ui-collapsible" id="uiCollapsible">
+
+    <div class="url-group" style="position: relative;">
+      <label class="label" for="urlInput">⬡ Paste Song or Album URL</label>
+      <div class="floating-hint">⚠️ Only music.youtube.com links are supported</div>
+      <div class="url-wrap">
+        <span class="url-icon">🔗</span>
+        <input type="text" id="urlInput" placeholder="https://music.youtube.com/watch?v=...  or album/playlist URL" oninput="toggleUrlClear()" />
+        <button class="url-clear" id="urlClearBtn" onclick="clearUrl()" aria-label="Clear URL" type="button">✖</button>
+      </div>
+    </div>
+
+    <div class="stem-group">
+      <span class="label" id="stemLabel">⬡ Choose What to Extract</span>
+      <div class="stem-grid" role="radiogroup" aria-labelledby="stemLabel">
+        <button class="stem-btn active" data-stem="vocals" role="radio" aria-checked="true" aria-label="Vocals stem">
+          <span class="icon">🎤</span><span class="stem-name">VOCALS</span>
+          <span class="stem-desc">Lead &amp; backing voice only</span>
+          <span class="tip">🎤 <strong>Vocals</strong> — Isolates every sung or rapped voice. Perfect for karaoke, vocal study, or acapella remixes.</span>
+        </button>
+        <button class="stem-btn" data-stem="drums" role="radio" aria-checked="false" aria-label="Drums stem">
+          <span class="icon">🥁</span><span class="stem-name">DRUMS</span>
+          <span class="stem-desc">Kick, snare, cymbals</span>
+          <span class="tip">🥁 <strong>Drums</strong> — Full kit: kick, snare, hi-hats, toms, cymbals. Great for learning beats or building drum loops.</span>
+        </button>
+        <button class="stem-btn" data-stem="bass" role="radio" aria-checked="false" aria-label="Bass stem">
+          <span class="icon">🎸</span><span class="stem-name">BASS</span>
+          <span class="stem-desc">Bass guitar &amp; sub</span>
+          <span class="tip">🎸 <strong>Bass</strong> — Bass guitar, synth bass, or 808s. Useful for transcription, bass practice, or low-end analysis.</span>
+        </button>
+        <button class="stem-btn" data-stem="melody" role="radio" aria-checked="false" aria-label="Melody stem">
+          <span class="icon">🎹</span><span class="stem-name">MELODY</span>
+          <span class="stem-desc">Guitar · Piano · Synths · Strings · Horns</span>
+          <span class="tip">🎹 <strong>Melody</strong> — Everything harmonic: electric &amp; acoustic guitar, piano, synths, strings, horns, pads. The full musical layer minus drums, bass and voice.</span>
+        </button>
+        <button class="stem-btn" data-stem="instrumental" role="radio" aria-checked="false" aria-label="Instrumental stem">
+          <span class="icon">🎼</span><span class="stem-name">INSTRU&shy;MENTAL</span>
+          <span class="stem-desc">Full beat, no vocals</span>
+          <span class="tip">🎼 <strong>Instrumental</strong> — Complete backing track: all instruments, zero vocals. Ideal for karaoke tracks or studying the production.</span>
+        </button>
+      </div>
+    </div>
+    
+    </div> <!-- /uiCollapsible -->
+
+    <div class="waveform" id="waveform">
+      <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+      <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+      <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+      <div class="wave-bar"></div><div class="wave-bar"></div><div class="wave-bar"></div>
+    </div>
+
+    <button class="extract-btn" id="extractBtn" onclick="startExtraction()">▶ EXTRACT STEM</button>
+
+    <!-- PROGRESS -->
+    <div id="progress-section">
+      <div class="divider" style="margin:20px 0 14px"><span>◈</span></div>
+      <div class="tape-holes" id="tapeHoles">
+        <div class="tape-hole"></div><div class="tape-hole"></div><div class="tape-hole"></div>
+        <span style="font-family:'Special Elite',cursive;font-size:10px;color:var(--amber);letter-spacing:2px;text-transform:uppercase;margin-left:4px;" id="processingLabel">Processing</span>
+      </div>
+      <div class="progress-header">
+        <div class="progress-msg" id="progressMsg">Starting...</div>
+        <div class="progress-pct" id="progressPct">0%</div>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+      <div id="fact-box">
+        <div class="fact-label">🎵 Did you know?</div>
+        <div class="fact-text" id="factText"></div>
+      </div>
+    </div>
+
+    <!-- RESULT -->
+    <div id="result-section">
+      <div class="divider" style="margin:20px 0 14px"><span>◈</span></div>
+      <div class="result-box">
+        <div class="result-title" id="resultTrack">Track Title</div>
+        <div class="result-stem" id="resultStem">VOCALS STEM</div>
+        <div class="btn-row">
+          <a class="download-btn" id="downloadBtn" href="#" onclick="triggerDownload(event)">⬇ DOWNLOAD</a>
+
+          <!--
+            Two-button lyrics group:
+            Left  → timestamped .lrc  (preferred — works with any media player that supports LRC)
+            Right → plain text PDF    (fallback — always available)
+          -->
+          <div class="lyrics-group" id="lyricsGroup">
+            <button class="lrc-btn" id="lrcBtn" onclick="getLyrics('lrc')" title="Download timestamped LRC file (use with any LRC-capable media player)">
+              ⏱ TIMESTAMPED LRC
+            </button>
+            <button class="pdf-btn" id="pdfBtn" onclick="getLyrics('pdf')" title="Download formatted lyrics as PDF">
+              📄 LYRICS PDF
+            </button>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- ERROR -->
+    <div id="error-section">
+      <div class="error-box" id="errorMsg"></div>
+    </div>
+
+  </div>
+
+  <!-- HISTORY SECTION -->
+  <div class="card" id="historySection" style="display:none; margin-top: 30px; padding: 20px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+      <span class="label" style="margin-bottom:0;">⬡ CASSETTE COLLECTION</span>
+      <button onclick="clearHistory()" style="background:transparent; border:1px solid rgba(200,137,42,0.3); color:var(--amber); padding:4px 8px; font-family:'Special Elite',cursive; font-size:9px; cursor:pointer; border-radius:3px; text-transform:uppercase; transition:all 0.3s;">Clear</button>
+    </div>
+    <div id="historyList" style="display:flex; flex-direction:column; gap:10px;"></div>
+  </div>
+
+  <div class="footer">
+    <p>◈ SIDE A ◈ STEMTAPE ◈ AI AUDIO ◈</p>
+  </div>
+
+</div>
+
+<script>
+  let selectedStem  = localStorage.getItem('stemtape_pref_stem') || 'vocals';
+  let currentJobId  = null;
+  let pollTimer     = null;
+  let currentTrack  = '';
+  let toastTimer    = null;
+
+  const AudioContext = window.AudioContext || window.webkitAudioContext;
+  let audioCtx = null;
+
+  function initAudio() { if (!audioCtx && AudioContext) { audioCtx = new AudioContext(); } }
+  function playClickSound() {
+    initAudio(); if (!audioCtx) return;
+    try {
+      const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.type = 'sine'; osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(600, audioCtx.currentTime + 0.05);
+      gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
+      osc.start(); osc.stop(audioCtx.currentTime + 0.05);
+    } catch(e) {}
+  }
+  function playThunkSound() {
+    initAudio(); if (!audioCtx) return;
+    try {
+      const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.type = 'triangle'; osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(50, audioCtx.currentTime + 0.15);
+      gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15);
+      osc.start(); osc.stop(audioCtx.currentTime + 0.15);
+    } catch(e) {}
+  }
+
+  function toggleUrlClear() {
+    const input = document.getElementById('urlInput');
+    const btn = document.getElementById('urlClearBtn');
+    if (input && btn) {
+        if (input.value.length > 0) btn.classList.add('show');
+        else btn.classList.remove('show');
+    }
+  }
+  function clearUrl() {
+    document.getElementById('urlInput').value = '';
+    toggleUrlClear();
+    document.getElementById('urlInput').focus();
+  }
+
+  function spawnNotes(targetId, sourceId, count=25, duration=3500) {
+    const target = document.getElementById(targetId);
+    const source = document.getElementById(sourceId);
+    if (!target) return;
+    
+    const targetRect = target.getBoundingClientRect();
+    const centerX = targetRect.left + targetRect.width / 2;
+    const centerY = targetRect.top + targetRect.height / 2;
+    
+    let sourceX = window.innerWidth / 2;
+    let sourceY = window.innerHeight * 0.7;
+    if (source) {
+        const srcRect = source.getBoundingClientRect();
+        sourceX = srcRect.left + srcRect.width / 2;
+        sourceY = srcRect.top + srcRect.height / 2;
+    }
+    
+    const notes = ['🎵', '🎶', '♩', '𝄢', '𝄞'];
+    
+    for (let i = 0; i < count; i++) {
+      const note = document.createElement('div');
+      note.className = 'music-note';
+      note.textContent = notes[Math.floor(Math.random() * notes.length)];
+      
+      const startX = sourceX + (Math.random() - 0.5) * 60;
+      const startY = sourceY + (Math.random() - 0.5) * 60;
+      
+      const midX = (startX + centerX) / 2 + (Math.random() - 0.5) * window.innerWidth * 0.8;
+      const midY = (startY + centerY) / 2 + (Math.random() - 0.5) * window.innerHeight * 0.5;
+      
+      const rot1 = (Math.random() * 360 - 180) + 'deg';
+      const rot2 = (Math.random() * 720 - 360) + 'deg';
+      
+      const realDuration = duration + Math.random() * 1000;
+      
+      document.body.appendChild(note);
+      
+      note.animate([
+        { transform: `translate(${startX}px, ${startY}px) scale(0.1) rotate(0deg)`, opacity: 0, offset: 0 },
+        { transform: `translate(${midX}px, ${midY}px) scale(1.5) rotate(${rot1})`, opacity: 1, offset: 0.15 },
+        { opacity: 0.9, offset: 0.85 },
+        { transform: `translate(${centerX}px, ${centerY}px) scale(0.2) rotate(${rot2})`, opacity: 0, offset: 1 }
+      ], {
+        duration: realDuration,
+        easing: 'cubic-bezier(0.25, 1, 0.5, 1)',
+        fill: 'forwards'
+      });
+      
+      setTimeout(() => {
+        note.remove();
+      }, realDuration + 100);
+    }
+  }
+
+  function collapseUI(collapse) {
+    const uiCollapsible = document.getElementById('uiCollapsible');
+    const historySec = document.getElementById('historySection');
+    if (collapse) {
+       if (uiCollapsible) uiCollapsible.classList.add('collapsed');
+       if (historySec) historySec.style.display = 'none';
+       setTimeout(() => spawnNotes('reelAnim', 'extractBtn', 30, 3500), 200);
+    } else {
+       if (uiCollapsible) uiCollapsible.classList.remove('collapsed');
+       if (historySec && historySec.innerHTML.length > 0) {
+           historySec.style.display = 'block';
+           renderHistory();
+       }
+    }
+  }
+
+  function showToast(msg) {
+    const toast = document.getElementById('toastMessage');
+    toast.textContent = msg;
+    toast.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toast.classList.remove('show');
+    }, 3500);
+  }
+
+  document.querySelectorAll('.stem-btn').forEach(btn => {
+    // Init state from localStorage
+    if (btn.dataset.stem === selectedStem) {
+       document.querySelectorAll('.stem-btn').forEach(b => {
+           b.classList.remove('active');
+           b.setAttribute('aria-checked', 'false');
+       });
+       btn.classList.add('active');
+       btn.setAttribute('aria-checked', 'true');
+    }
+
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.stem-btn').forEach(b => {
+          b.classList.remove('active');
+          b.setAttribute('aria-checked', 'false');
+      });
+      btn.classList.add('active');
+      btn.setAttribute('aria-checked', 'true');
+      selectedStem = btn.dataset.stem;
+      localStorage.setItem('stemtape_pref_stem', selectedStem);
+      playClickSound();
+    });
+  });
+
+  function startNewExtraction() {
+      clearUrl();
+      resetUI();
+      const extractBtn = document.getElementById('extractBtn');
+      extractBtn.innerHTML = '▶ EXTRACT STEM';
+      extractBtn.onclick = startExtraction;
+  }
+
+  function resetUI() {
+    collapseUI(false);
+    document.getElementById('extractBtn').disabled = false;
+    document.getElementById('progress-section').style.display = 'none';
+    document.getElementById('result-section').style.display   = 'none';
+    document.getElementById('error-section').style.display    = 'none';
+    document.getElementById('fact-box').style.display         = 'none';
+    document.getElementById('factText').textContent           = '';
+    document.getElementById('waveform').classList.remove('active');
+    document.getElementById('reelAnim').classList.add('reel-paused');
+    document.getElementById('tapeHoles').classList.remove('done');
+    document.getElementById('progressFill').classList.remove('done');
+    document.getElementById('processingLabel').textContent = 'Processing';
+    setLyricsBtnsState(false, '⏱ TIMESTAMPED LRC', '📄 LYRICS PDF');
+  }
+
+  function setLyricsBtnsState(disabled, lrcLabel, pdfLabel) {
+    const lrc = document.getElementById('lrcBtn');
+    const pdf = document.getElementById('pdfBtn');
+    lrc.disabled = disabled;
+    pdf.disabled = disabled;
+    if (lrcLabel) lrc.textContent = lrcLabel;
+    if (pdfLabel) pdf.textContent = pdfLabel;
+  }
+
+  function updateProgress(progress, message) {
+    document.getElementById('progressFill').style.width = progress + '%';
+    document.getElementById('progressPct').textContent  = progress + '%';
+    document.getElementById('progressMsg').textContent  = message;
+  }
+
+  async function startExtraction() {
+    const url = document.getElementById('urlInput').value.trim();
+    if (!url) { showToast('Please paste a YouTube Music URL first!'); return; }
+    if (!/^(https?:\/\/)?music\.youtube\.com\/.+$/i.test(url)) {
+      showToast('Only YouTube Music URLs (music.youtube.com) are supported!');
+      return;
+    }
+    if (pollTimer) clearInterval(pollTimer);
+
+    resetUI();
+    collapseUI(true);
+
+    const extractBtn = document.getElementById('extractBtn');
+    extractBtn.disabled = true;
+    extractBtn.innerHTML = '▶ EXTRACT STEM';
+    extractBtn.onclick = startExtraction;
+    document.getElementById('progress-section').style.display = 'block';
+    document.getElementById('waveform').classList.add('active');
+    document.getElementById('reelAnim').classList.remove('reel-paused');
+    updateProgress(0, '⏳ Connecting...');
+
+    try {
+      const res  = await fetch('/extract', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({url, stem: selectedStem}),
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      currentJobId = data.job_id;
+      pollTimer = setInterval(pollStatus, 1800);
+    } catch(err) {
+      document.getElementById('extractBtn').disabled = false;
+      document.getElementById('error-section').style.display = 'block';
+      document.getElementById('errorMsg').textContent = '❌ ' + err.message;
+    }
+  }
+
+  async function pollStatus() {
+    if (!currentJobId) return;
+    try {
+      const res  = await fetch('/status/' + currentJobId);
+      const data = await res.json();
+
+      updateProgress(data.progress, data.message);
+
+      const factEl = document.getElementById('factText');
+      if (data.fact && data.fact.trim() && !factEl.textContent.trim()) {
+        factEl.textContent = data.fact;
+        document.getElementById('fact-box').style.display = 'block';
+      }
+
+      if (data.status === 'done') {
+        clearInterval(pollTimer);
+        currentTrack = data.track_name || 'Your Track';
+        const isZip  = data.is_zip || false;
+        
+        playThunkSound();
+
+        const extractBtn = document.getElementById('extractBtn');
+        extractBtn.disabled = false;
+        extractBtn.innerHTML = '▶ EXTRACT ANOTHER';
+        extractBtn.onclick = startNewExtraction;
+
+        document.getElementById('tapeHoles').classList.add('done');
+        document.getElementById('progressFill').classList.add('done');
+        document.getElementById('processingLabel').textContent = 'Complete';
+        document.getElementById('waveform').classList.remove('active');
+        document.getElementById('reelAnim').classList.add('reel-paused');
+
+        document.getElementById('result-section').style.display = 'block';
+        setTimeout(() => spawnNotes('downloadBtn', 'reelAnim', 40, 4000), 100);
+
+        document.getElementById('resultTrack').textContent = currentTrack;
+        document.getElementById('resultStem').textContent  =
+          selectedStem.toUpperCase() + (isZip ? ' — ALBUM ZIP' : ' STEM');
+
+        // Hide lyrics buttons for album zips only
+        const lyricsGroup = document.getElementById('lyricsGroup');
+        lyricsGroup.style.display = (isZip) ? 'none' : 'inline-flex';
+        setLyricsBtnsState(false, '⏱ TIMESTAMPED LRC', '📄 LYRICS PDF');
+
+        document.getElementById('downloadBtn').textContent =
+          isZip ? '⬇ DOWNLOAD ZIP' : '⬇ DOWNLOAD WAV';
+
+        // Save to history
+        const urlInputVal = document.getElementById('urlInput').value.trim();
+        saveToHistory(urlInputVal, selectedStem, currentTrack);
+
+      } else if (data.status === 'error') {
+        clearInterval(pollTimer);
+        document.getElementById('extractBtn').disabled = false;
+        document.getElementById('waveform').classList.remove('active');
+        document.getElementById('reelAnim').classList.add('reel-paused');
+        document.getElementById('error-section').style.display = 'block';
+        document.getElementById('errorMsg').textContent = data.message;
+      }
+    } catch(err) {
+      clearInterval(pollTimer);
+      document.getElementById('extractBtn').disabled = false;
+      document.getElementById('error-section').style.display = 'block';
+      document.getElementById('errorMsg').textContent = '❌ Lost connection to server.';
+    }
+  }
+
+  function triggerDownload(e) {
+    e.preventDefault();
+    if (currentJobId) window.location.href = '/download/' + currentJobId;
+  }
+
+  async function getLyrics(fmt) {
+    // fmt: 'lrc' | 'pdf'
+    const lrcBtn = document.getElementById('lrcBtn');
+    const pdfBtn = document.getElementById('pdfBtn');
+
+    // Disable both while fetching, show spinner on the clicked one
+    lrcBtn.disabled = true;
+    pdfBtn.disabled = true;
+    if (fmt === 'lrc') lrcBtn.textContent = '⏳ Fetching...';
+    else               pdfBtn.textContent = '⏳ Building PDF...';
+
+    try {
+      const res = await fetch('/lyrics', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({track_name: currentTrack, job_id: currentJobId, format: fmt}),
+      });
+
+      if (!res.ok) {
+        const e = await res.json().catch(() => ({error: 'Lyrics not found'}));
+        throw new Error(e.error || 'Lyrics not found');
+      }
+
+      // Derive filename + extension from Content-Disposition or fallback
+      const disposition = res.headers.get('Content-Disposition') || '';
+      const nameMatch   = disposition.match(/filename="?([^"]+)"?/);
+      const filename    = nameMatch ? nameMatch[1] : (fmt === 'lrc' ? `${currentTrack}.lrc` : `${currentTrack}_lyrics.pdf`);
+
+      const blob = await res.blob();
+      const link = document.createElement('a');
+      link.href     = URL.createObjectURL(blob);
+      link.download = filename;
+      link.click();
+      URL.revokeObjectURL(link.href);
+
+      if (fmt === 'lrc') lrcBtn.textContent = '✅ LRC DOWNLOADED';
+      else               pdfBtn.textContent = '✅ PDF DOWNLOADED';
+
+    } catch(err) {
+      showToast('❌ ' + err.message);
+      setLyricsBtnsState(false, '⏱ TIMESTAMPED LRC', '📄 LYRICS PDF');
+    } finally {
+      // Re-enable both after a short delay if it was successful
+      if (lrcBtn.textContent.includes('✅') || pdfBtn.textContent.includes('✅')) {
+        setTimeout(() => {
+          setLyricsBtnsState(false, '⏱ TIMESTAMPED LRC', '📄 LYRICS PDF');
+        }, 3500);
+      }
+    }
+  }
+
+  const urlInputField = document.getElementById('urlInput');
+  if (urlInputField) {
+    urlInputField.addEventListener('paste', (e) => {
+      setTimeout(() => {
+        let val = urlInputField.value.trim();
+        if (val.includes('youtube.com/watch') || val.includes('youtu.be/')) {
+          if (!val.includes('music.youtube.com')) {
+              let videoId = '';
+              try {
+                 if (val.includes('v=')) videoId = new URL(val).searchParams.get('v');
+                 else if (val.includes('youtu.be/')) videoId = val.split('.be/')[1].split('?')[0];
+              } catch(e) {}
+              if (videoId) {
+                 urlInputField.value = 'https://music.youtube.com/watch?v=' + videoId;
+                 showToast('🪄 Auto-corrected to YouTube Music link');
+              }
+          }
+        }
+        toggleUrlClear();
+        
+        val = urlInputField.value.trim();
+        if (/^(https?:\/\/)?music\.youtube\.com\/.+$/i.test(val)) {
+            showToast('🔗 Valid link detected. Ready to extract.');
+            playClickSound();
+        }
+      }, 10);
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey && e.key === 'k') {
+       e.preventDefault();
+       if (urlInputField) urlInputField.focus();
+    }
+    if (document.activeElement !== urlInputField) {
+       if (['1','2','3','4','5'].includes(e.key)) {
+           const btns = Array.from(document.querySelectorAll('.stem-btn'));
+           const idx = parseInt(e.key) - 1;
+           if (btns[idx]) btns[idx].click();
+       }
+       if (e.key === 'Enter' && !document.getElementById('extractBtn').disabled) {
+           document.getElementById('extractBtn').click();
+       }
+    }
+  });
+
+  document.addEventListener('dragover', (e) => { e.preventDefault(); document.body.style.opacity = '0.7'; });
+  document.addEventListener('dragleave', (e) => { e.preventDefault(); document.body.style.opacity = '1'; });
+  document.addEventListener('drop', (e) => {
+      e.preventDefault();
+      document.body.style.opacity = '1';
+      const text = e.dataTransfer.getData('text');
+      if (text && urlInputField) {
+          urlInputField.value = text;
+          toggleUrlClear();
+          urlInputField.dispatchEvent(new Event('paste'));
+      }
+  });
+
+  // Init
+  document.getElementById('reelAnim').classList.add('reel-paused');
+
+  // --- HISTORY LOGIC ---
+  function saveToHistory(url, stem, trackName) {
+    let history = JSON.parse(localStorage.getItem('stemtape_history') || '[]');
+    // Avoid exact duplicates in a row
+    if (history.length > 0 && history[0].url === url && history[0].stem === stem) return;
+    
+    history.unshift({
+      url: url,
+      stem: stem,
+      trackName: trackName,
+      date: new Date().toLocaleDateString()
+    });
+    
+    // Keep max 50 items
+    if (history.length > 50) history.pop();
+    localStorage.setItem('stemtape_history', JSON.stringify(history));
+    renderHistory();
+  }
+
+  function renderHistory() {
+    let history = JSON.parse(localStorage.getItem('stemtape_history') || '[]');
+    const historySec = document.getElementById('historySection');
+    const historyList = document.getElementById('historyList');
+    
+    if (history.length === 0) {
+      historySec.style.display = 'none';
+      return;
+    }
+    
+    historySec.style.display = 'block';
+    historyList.innerHTML = '';
+    
+    history.forEach(item => {
+      const div = document.createElement('div');
+      div.style.cssText = "display:flex; justify-content:space-between; align-items:center; background:rgba(0,0,0,0.3); border:1px solid rgba(200,137,42,0.2); padding:10px; border-radius:3px;";
+      
+      const info = document.createElement('div');
+      info.style.cssText = "display:flex; flex-direction:column; gap:4px;";
+      info.innerHTML = `
+        <span style="font-family:'VT323',monospace; font-size:16px; color:var(--cream);">${item.trackName}</span>
+        <span style="font-family:'Courier Prime',monospace; font-size:10px; color:var(--paper); opacity:0.7;">
+          ${item.stem.toUpperCase()} • ${item.date}
+        </span>
+      `;
+      
+      const btn = document.createElement('button');
+      btn.textContent = "▶ RE-RUN";
+      btn.style.cssText = "background:rgba(200,137,42,0.15); border:1px solid var(--amber); color:var(--amber); padding:6px 12px; font-family:'VT323',monospace; font-size:14px; cursor:pointer; border-radius:3px; transition:all 0.2s;";
+      btn.onmouseover = () => btn.style.background = "rgba(200,137,42,0.3)";
+      btn.onmouseout = () => btn.style.background = "rgba(200,137,42,0.15)";
+      btn.onclick = () => {
+        document.getElementById('urlInput').value = item.url;
+        document.querySelector(`.stem-btn[data-stem="${item.stem}"]`).click();
+        window.scrollTo({top: 0, behavior: 'smooth'});
+      };
+      
+      div.appendChild(info);
+      div.appendChild(btn);
+      historyList.appendChild(div);
+    });
+  }
+
+  function clearHistory() {
+    const historyList = document.getElementById('historyList');
+    if (!historyList) return;
+    historyList.innerHTML = `
+      <div style="background:rgba(160,58,30,.2); border:1px solid var(--rust); padding:15px; text-align:center; border-radius:3px; animation:fadeIn 0.3s;">
+        <p style="margin-bottom:10px; font-family:'Courier Prime',monospace; font-size:12px; color:var(--cream);">Delete Cassette Collection?</p>
+        <button onclick="confirmClearHistory()" style="background:var(--rust); color:var(--cream); border:none; padding:6px 12px; cursor:pointer; margin-right:10px; font-family:'VT323',monospace; font-size:16px;">YES</button>
+        <button onclick="renderHistory()" style="background:rgba(0,0,0,0.5); color:var(--paper); border:1px solid var(--paper); padding:6px 12px; cursor:pointer; font-family:'VT323',monospace; font-size:16px;">NO</button>
+      </div>
+    `;
+  }
+  
+  function confirmClearHistory() {
+      localStorage.removeItem('stemtape_history');
+      renderHistory();
+      showToast('Cassette Collection cleared.');
+  }
+
+  // Load history on startup
+  window.addEventListener('DOMContentLoaded', renderHistory);
+
+</script>
+</body>
+</html>

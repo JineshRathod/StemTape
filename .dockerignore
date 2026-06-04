@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.pyc
+downloads/
+temp/
+separated/
+output/
+instance/
+.git/
+.gitignore
+*.bat
