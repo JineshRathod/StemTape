@@ -1,3 +1,13 @@
+---
+title: StemTape
+emoji: 📼
+colorFrom: yellow
+colorTo: red
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # 🎛️ STEMTAPE — Music Stem Extractor
 
 A retro lo-fi themed web app that downloads any YouTube song and splits it into stems using AI (Demucs).
