@@ -98,6 +98,9 @@ def download_audio(url, output_path):
         'legacyserverconnect': True,
         **_get_cookie_opts(),
     }
+    if __import__("os").path.exists("cookies.txt"):
+        ydl_opts["cookiefile"] = "cookies.txt"
+        
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=True)
         title = info.get('track', info.get('title', 'unknown_track'))

@@ -40,12 +40,18 @@ db_url = os.environ.get("DATABASE_URL", "sqlite:///users.db")
 if db_url.startswith("postgres://"):
     db_url = db_url.replace("postgres://", "postgresql://", 1)
 
+from sqlalchemy.pool import NullPool
+
 app.config['SQLALCHEMY_DATABASE_URI'] = db_url
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
-    'pool_pre_ping': True,
-    'pool_recycle': 300,
+    'poolclass': NullPool,
 }
+
+# ── youtube cookies ───────────────────────────────────────────────────────────
+if os.environ.get("YOUTUBE_COOKIES"):
+    with open("cookies.txt", "w") as f:
+        f.write(os.environ.get("YOUTUBE_COOKIES"))
 
 db = SQLAlchemy(app)
 login_manager = LoginManager(app)
@@ -458,13 +464,19 @@ def get_yt_info(url: str) -> dict:
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUTF8"] = "1"
-    result = subprocess.run(
-        [sys.executable, "-X", "utf8", "-m", "yt_dlp",
+    cmd = [sys.executable, "-X", "utf8", "-m", "yt_dlp",
          "--dump-single-json", "--flat-playlist", "--no-warnings", "--quiet", 
          "--legacyserverconnect", 
          "--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-         "--extractor-args", "youtube:player_client=ios,android,web",
-         url],
+         "--extractor-args", "youtube:player_client=ios,android,web"]
+         
+    if os.path.exists("cookies.txt"):
+        cmd.extend(["--cookies", "cookies.txt"])
+        
+    cmd.append(url)
+    
+    result = subprocess.run(
+        cmd,
         capture_output=True, text=True,
         encoding="utf-8", errors="replace", env=env, timeout=30,
     )
