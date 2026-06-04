@@ -35,6 +35,8 @@ app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 CORS(app)
 
 app.config['SECRET_KEY'] = os.environ.get("SECRET_KEY", "super-secret-stemtape-key")
+app.config['SESSION_COOKIE_SAMESITE'] = 'None'
+app.config['SESSION_COOKIE_SECURE'] = True
 
 db_url = os.environ.get("DATABASE_URL", "sqlite:///users.db")
 if db_url.startswith("postgres://"):
