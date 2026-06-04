@@ -95,6 +95,7 @@ def download_audio(url, output_path):
                 'player_client': ['web', 'android'],
             }
         },
+        'legacyserverconnect': True,
         **_get_cookie_opts(),
     }
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
