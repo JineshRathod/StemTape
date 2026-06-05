@@ -89,7 +89,7 @@ def download_audio(url, output_path):
                 'Chrome/124.0.0.0 Safari/537.36'
             ),
         },
-        # Use PO Token extractor plugin if installed (pip install yt-dlp-youtube-po-token)
+        # PO tokens via bgutil-ytdlp-pot-provider (HTTP server on 127.0.0.1:4416)
         'extractor_args': {
             'youtube': {
                 'player_client': ['ios', 'android', 'web'],

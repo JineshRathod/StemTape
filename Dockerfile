@@ -1,28 +1,34 @@
 # 1. Use a lightweight Python base
 FROM python:3.9-slim
 
-# 2. Install FFmpeg (Demucs will crash without this when reading MP3/WAV)
-RUN apt-get update && apt-get install -y ffmpeg && rm -rf /var/lib/apt/lists/*
+# 2. Install FFmpeg, Node.js (bgutil POT server), and git
+RUN apt-get update && apt-get install -y ffmpeg git curl && \
+    curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
+    apt-get install -y nodejs && \
+    rm -rf /var/lib/apt/lists/*
 
-# 3. Create a non-root user (Hugging Face strictly requires this)
-RUN useradd -m -u 1000 user
+# 3. Build bgutil POT HTTP server (same version as the yt-dlp plugin)
+RUN git clone --depth 1 --branch 1.3.1 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git /opt/bgutil && \
+    cd /opt/bgutil/server && npm install && npm run build
+
+# 4. Create a non-root user (Hugging Face strictly requires this)
+RUN useradd -m -u 1000 user && chown -R user:user /opt/bgutil
 USER user
 ENV HOME=/home/user \
     PATH=/home/user/.local/bin:$PATH
 
-# 4. Set the working directory
+# 5. Set the working directory
 WORKDIR $HOME/app
 
-# 5. Copy your requirements file and install dependencies
+# 6. Copy your requirements file and install dependencies
 COPY --chown=user requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# 6. Copy the rest of your app's code into the container
+# 7. Copy the rest of your app's code into the container
 COPY --chown=user . .
 
-# 7. Expose the specific port Hugging Face looks for
+# 8. Expose the specific port Hugging Face looks for
 EXPOSE 7860
 
-# 8. Command to run your app
-# NOTE: Ensure your Python script is actually running on 0.0.0.0 and port 7860!
-CMD ["python", "app.py"]
+# 9. Start POT provider, then the Flask app
+CMD ["bash", "start.sh"]

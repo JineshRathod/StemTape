@@ -1,0 +1,22 @@
+#!/bin/bash
+set -e
+
+echo "Starting bgutil POT provider on :4416..."
+node /opt/bgutil/server/build/main.js &
+POT_PID=$!
+
+echo "Waiting for POT provider..."
+for i in $(seq 1 30); do
+  if python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4416/ping', timeout=1)" 2>/dev/null; then
+    echo "POT provider ready."
+    break
+  fi
+  if ! kill -0 "$POT_PID" 2>/dev/null; then
+    echo "POT provider exited unexpectedly."
+    exit 1
+  fi
+  sleep 1
+done
+
+echo "Starting STEMTAPE..."
+exec python app.py
