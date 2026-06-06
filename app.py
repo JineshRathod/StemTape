@@ -561,18 +561,18 @@ def run_one(url: str, stem: str, cwd: str, cookies_path: Optional[str] = None) -
 
 # ── main job ──────────────────────────────────────────────────────────────────
 
-def run_extraction(job_id: str, url: str, stem: str):
-    job  = JOBS[job_id]
+def run_extraction(job_id: str, url: str, stem: str, user_cookies: Optional[str] = None):
+    job = JOBS.get(job_id)
+    if not job:
+        return
     stop = threading.Event()
-
-    user = db.session.get(User, job.get("user_id"))
-    cookies_path = resolve_cookies_path(BASE_DIR, user.youtube_cookies if user else None)
-
-    # Wait for our turn in the queue (Semaphore allows max 2 active at once)
-    job.update(message="⏳ Waiting in queue (server busy)...")
-    EXTRACTION_SEMAPHORE.acquire()
+    cookies_path = resolve_cookies_path(BASE_DIR, user_cookies, job_id=job_id)
+    acquired = False
 
     try:
+        job.update(message="⏳ Waiting in queue (server busy)...")
+        EXTRACTION_SEMAPHORE.acquire()
+        acquired = True
         job.update(status="running", progress=5, message="🔍 Fetching track info...")
 
         # ── Phase 1: fetch info + fact in parallel, safely ───────────────
@@ -670,9 +670,17 @@ def run_extraction(job_id: str, url: str, stem: str):
 
     except Exception as e:
         stop.set()
-        job.update(status="error", message=f"❌ {e}")
+        if job:
+            job.update(status="error", message=f"❌ {e}")
+        print(f"[ERROR] job {job_id}: {e}", flush=True)
     finally:
-        EXTRACTION_SEMAPHORE.release()
+        if acquired:
+            EXTRACTION_SEMAPHORE.release()
+        if cookies_path and user_cookies:
+            try:
+                Path(cookies_path).unlink(missing_ok=True)
+            except Exception:
+                pass
 
 
 # ── routes ────────────────────────────────────────────────────────────────────
@@ -835,7 +843,12 @@ def extract():
         message="⏳ Job queued...", output_file=None,
         track_name="", download_name="", is_zip=False, fact="")
 
-    threading.Thread(target=run_extraction, args=(job_id, url, stem), daemon=True).start()
+    threading.Thread(
+        target=run_extraction,
+        args=(job_id, url, stem),
+        kwargs={"user_cookies": current_user.youtube_cookies},
+        daemon=True,
+    ).start()
     return jsonify({"job_id": job_id})
 
 
