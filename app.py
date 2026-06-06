@@ -84,18 +84,29 @@ class FallbackFact(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     fact = db.Column(db.Text, nullable=False)
 
+def _ensure_youtube_cookies_column():
+    from sqlalchemy import inspect, text
+    inspector = inspect(db.engine)
+    try:
+        columns = [c["name"] for c in inspector.get_columns("user")]
+    except Exception:
+        return
+    if "youtube_cookies" in columns:
+        return
+    if db.engine.dialect.name == "postgresql":
+        db.session.execute(text('ALTER TABLE "user" ADD COLUMN youtube_cookies TEXT'))
+    else:
+        db.session.execute(text("ALTER TABLE user ADD COLUMN youtube_cookies TEXT"))
+    db.session.commit()
+
+
 with app.app_context():
     db.create_all()
-    try:
-        from sqlalchemy import text
-        db.session.execute(text("ALTER TABLE user ADD COLUMN youtube_cookies TEXT"))
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
+    _ensure_youtube_cookies_column()
 
 @login_manager.user_loader
 def load_user(user_id):
-    return User.query.get(int(user_id))
+    return db.session.get(User, int(user_id))
 
 JOBS = {}
 EXTRACTION_SEMAPHORE = threading.BoundedSemaphore(2)
@@ -554,7 +565,7 @@ def run_extraction(job_id: str, url: str, stem: str):
     job  = JOBS[job_id]
     stop = threading.Event()
 
-    user = User.query.get(job.get("user_id"))
+    user = db.session.get(User, job.get("user_id"))
     cookies_path = resolve_cookies_path(BASE_DIR, user.youtube_cookies if user else None)
 
     # Wait for our turn in the queue (Semaphore allows max 2 active at once)
