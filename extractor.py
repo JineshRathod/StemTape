@@ -38,36 +38,24 @@ def list_stems():
     print("  - instrumental (full beat, no vocals)")
 
 
-def _get_cookie_opts():
-    """
-    Return best available cookie option for yt-dlp.
-    Priority:
-      1. cookies.txt file next to script  (manual export, most reliable)
-      2. OAuth2 token file                (best for production — no browser needed)
-      3. No cookies                       (may hit bot detection)
-    """
-    # 1. Manual cookies.txt (highest priority if present)
+def _cookies_file():
+    """Per-user temp cookies (YT_COOKIES_FILE) or server cookies.txt."""
+    env_path = os.environ.get("YT_COOKIES_FILE")
+    if env_path and Path(env_path).exists():
+        print(f"🍪 Using user cookies: {env_path}")
+        return Path(env_path)
     cookies_file = Path(__file__).parent / "cookies.txt"
     if cookies_file.exists():
-        print("🍪 Using cookies.txt")
+        print("🍪 Using server cookies.txt")
+        return cookies_file
+    return None
+
+
+def _get_cookie_opts():
+    cookies_file = _cookies_file()
+    if cookies_file:
         return {"cookiefile": str(cookies_file)}
-
-    # 2. OAuth2 token (production-safe, survives server restarts)
-    #    Generate once with:  yt-dlp --username oauth2 --password "" <any-yt-url>
-    #    yt-dlp will open a Google login flow and save the token automatically.
-    token_file = Path(__file__).parent / "oauth2.token"
-    if token_file.exists():
-        print("🔑 Using OAuth2 token")
-        return {
-            "username": "oauth2",
-            "password": "",
-            "cookiefile": str(token_file),
-        }
-
-    # 3. No auth — works for non-restricted videos, may fail for others
-    print("⚠️  No cookies or OAuth token found. Download may be blocked by YouTube.")
-    print("   Fix: run  yt-dlp --username oauth2 --password '' https://youtube.com")
-    print("   Then copy the generated oauth2.token file here.")
+    print("⚠️  No YouTube cookies — using POT provider only (may be blocked).")
     return {}
 
 # ========== DOWNLOAD FUNCTION ==========
@@ -89,20 +77,14 @@ def download_audio(url, output_path):
                 'Chrome/124.0.0.0 Safari/537.36'
             ),
         },
-        # PO tokens via bgutil-ytdlp-pot-provider (HTTP server on 127.0.0.1:4416)
-        'extractor_args': {
-            'youtube': {
-                'player_client': ['ios', 'android', 'web'],
-            }
-        },
         'legacyserverconnect': True,
         **_get_cookie_opts(),
     }
-    cookie_path = __import__("pathlib").Path(__file__).parent / "cookies.txt"
-    if cookie_path.exists():
-        ydl_opts["cookiefile"] = str(cookie_path)
-        ydl_opts.pop('extractor_args', None)
+    if _cookies_file():
         ydl_opts.pop('http_headers', None)
+    else:
+        # POT provider (bgutil on :4416) + mweb client when no cookies
+        ydl_opts['extractor_args'] = {'youtube': {'player_client': ['mweb', 'web']}}
         
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=True)

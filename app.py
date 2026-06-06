@@ -19,6 +19,7 @@ from flask_login import LoginManager, UserMixin, login_user, login_required, log
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 from authlib.integrations.flask_client import OAuth
+from youtube_auth import has_youtube_auth, resolve_cookies_path, cookies_look_valid
 
 load_dotenv()
 
@@ -76,6 +77,7 @@ class User(UserMixin, db.Model):
     email = db.Column(db.String(150), unique=True, nullable=True)
     password_hash = db.Column(db.String(256), nullable=True)
     google_id = db.Column(db.String(150), unique=True, nullable=True)
+    youtube_cookies = db.Column(db.Text, nullable=True)
 
 class FallbackFact(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -83,6 +85,12 @@ class FallbackFact(db.Model):
 
 with app.app_context():
     db.create_all()
+    try:
+        from sqlalchemy import text
+        db.session.execute(text("ALTER TABLE user ADD COLUMN youtube_cookies TEXT"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
 
 @login_manager.user_loader
 def load_user(user_id):
@@ -462,22 +470,25 @@ def build_lyrics_pdf(artist: str, title: str, lyrics: str, out_path: Path):
 
 # ── yt info ───────────────────────────────────────────────────────────────────
 
-def get_yt_info(url: str) -> dict:
+def _yt_subprocess_env(cookies_path: str | None) -> dict:
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUTF8"] = "1"
+    if cookies_path:
+        env["YT_COOKIES_FILE"] = cookies_path
+    return env
+
+
+def get_yt_info(url: str, cookies_path: str | None = None) -> dict:
+    env = _yt_subprocess_env(cookies_path)
     cmd = [sys.executable, "-X", "utf8", "-m", "yt_dlp",
-         "--dump-single-json", "--flat-playlist", "--no-warnings", "--quiet", 
+         "--dump-single-json", "--flat-playlist", "--no-warnings", "--quiet",
          "--legacyserverconnect"]
-         
-    cookie_path = BASE_DIR / "cookies.txt"
-    if cookie_path.exists():
-        cmd.extend(["--cookies", str(cookie_path)])
+
+    if cookies_path:
+        cmd.extend(["--cookies", cookies_path])
     else:
-        cmd.extend([
-            "--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-            "--extractor-args", "youtube:player_client=ios,android,web"
-        ])
+        cmd.extend(["--extractor-args", "youtube:player_client=mweb,web"])
         
     cmd.append(url)
     
@@ -515,10 +526,8 @@ def get_yt_info(url: str) -> dict:
 
 # ── single extraction ─────────────────────────────────────────────────────────
 
-def run_one(url: str, stem: str, cwd: str) -> Path:
-    env = os.environ.copy()
-    env["PYTHONIOENCODING"] = "utf-8"
-    env["PYTHONUTF8"] = "1"
+def run_one(url: str, stem: str, cwd: str, cookies_path: str | None = None) -> Path:
+    env = _yt_subprocess_env(cookies_path)
     before = set(OUTPUT_DIR.glob(f"*_{stem}.wav"))
     result = subprocess.run(
         [sys.executable, "-X", "utf8", str(EXTRACTOR), url, stem],
@@ -543,7 +552,10 @@ def run_one(url: str, stem: str, cwd: str) -> Path:
 def run_extraction(job_id: str, url: str, stem: str):
     job  = JOBS[job_id]
     stop = threading.Event()
-    
+
+    user = User.query.get(job.get("user_id"))
+    cookies_path = resolve_cookies_path(BASE_DIR, user.youtube_cookies if user else None)
+
     # Wait for our turn in the queue (Semaphore allows max 2 active at once)
     job.update(message="⏳ Waiting in queue (server busy)...")
     EXTRACTION_SEMAPHORE.acquire()
@@ -557,7 +569,7 @@ def run_extraction(job_id: str, url: str, stem: str):
         title_ready = threading.Event()
 
         def fetch_info():
-            info_result.update(get_yt_info(url))
+            info_result.update(get_yt_info(url, cookies_path))
             title_ready.set()
 
         def fetch_fact():
@@ -617,7 +629,7 @@ def run_extraction(job_id: str, url: str, stem: str):
                     job["progress"] = pct
                     job["message"]  = f"🎵 Track {i+1}/{len(entries)}: {entry['title'][:38]}..."
                     try:
-                        wav  = run_one(entry["url"], stem, str(BASE_DIR))
+                        wav  = run_one(entry["url"], stem, str(BASE_DIR), cookies_path)
                         safe = re.sub(r'[^\w\s\-]', '', entry['title'])[:50]
                         zf.write(str(wav), f"{i+1:02d}_{safe}_{stem}.wav")
                     except Exception:
@@ -632,7 +644,7 @@ def run_extraction(job_id: str, url: str, stem: str):
                 is_zip=True, fact=fact_result["fact"])
 
         else:
-            wav        = run_one(url, stem, str(BASE_DIR))
+            wav        = run_one(url, stem, str(BASE_DIR), cookies_path)
             track_name = wav.stem.replace(f"_{stem}", "")
             out_path   = OUTPUT_DIR / f"{job_id}_{stem}.wav"
             shutil.copy(str(wav), str(out_path))
@@ -752,6 +764,40 @@ def google_authorize():
 
 # ── app routes ────────────────────────────────────────────────────────────────
 
+@app.route("/api/youtube/status")
+@login_required
+def youtube_status():
+    linked = has_youtube_auth(BASE_DIR, current_user.youtube_cookies)
+    source = None
+    if linked:
+        source = "user" if current_user.youtube_cookies else "server"
+    return jsonify({"linked": linked, "source": source})
+
+
+@app.route("/api/youtube/connect", methods=["POST"])
+@login_required
+def youtube_connect():
+    cookies = ""
+    if request.files.get("cookies_file"):
+        cookies = request.files["cookies_file"].read().decode("utf-8", errors="replace")
+    else:
+        data = request.get_json(silent=True) or {}
+        cookies = (data.get("cookies") or "").strip()
+    if not cookies_look_valid(cookies):
+        return jsonify({"error": "Invalid cookies file. Export cookies for youtube.com using a browser extension."}), 400
+    current_user.youtube_cookies = cookies
+    db.session.commit()
+    return jsonify({"ok": True, "linked": True, "source": "user"})
+
+
+@app.route("/api/youtube/disconnect", methods=["POST"])
+@login_required
+def youtube_disconnect():
+    current_user.youtube_cookies = None
+    db.session.commit()
+    return jsonify({"ok": True, "linked": has_youtube_auth(BASE_DIR, None)})
+
+
 @app.route("/extract", methods=["POST"])
 @login_required
 def extract():
@@ -760,6 +806,10 @@ def extract():
     stem = data.get("stem", "vocals").strip().lower()
     if not url:
         return jsonify({"error": "No URL provided"}), 400
+    if not has_youtube_auth(BASE_DIR, current_user.youtube_cookies):
+        return jsonify({
+            "error": "Link your YouTube account first (upload browser cookies). Google sign-in alone does not grant YouTube access."
+        }), 403
     if not re.match(r'^(https?://)?music\.youtube\.com/.+$', url, re.IGNORECASE):
         return jsonify({"error": "Only YouTube Music URLs are supported"}), 400
     if stem not in VALID_STEMS:

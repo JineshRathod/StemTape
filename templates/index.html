@@ -228,10 +228,35 @@
 <div class="wrapper">
 
     {% if user and user.is_authenticated %}
-    <div style="position: absolute; top: 15px; right: 20px; font-size: 12px; color: var(--amber); z-index: 1000;">
+    <div style="position: absolute; top: 15px; right: 20px; font-size: 12px; color: var(--amber); z-index: 1000; text-align: right;">
       Logged in as <strong style="color: var(--cream);">{{ user.username }}</strong> | <a href="/logout" style="color: var(--rust); text-decoration: none;">Logout</a>
+      <div id="ytAuthBar" style="margin-top: 6px;">
+        <span id="ytAuthStatus" style="opacity: .85;">YouTube: checking…</span>
+        <button type="button" id="ytConnectBtn" onclick="openYtModal()" style="margin-left: 8px; background: transparent; border: 1px solid var(--amber); color: var(--amber); font-family: inherit; font-size: 11px; padding: 2px 8px; cursor: pointer; border-radius: 3px;">Link YouTube</button>
+      </div>
     </div>
     {% endif %}
+
+  <div id="ytModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.75); z-index:10000; align-items:center; justify-content:center; padding:20px;">
+    <div style="background:#2f2010; border:1px solid var(--amber); border-radius:4px; max-width:520px; width:100%; padding:24px; color:var(--cream);">
+      <h3 style="font-family:'VT323',monospace; color:var(--amber); font-size:28px; margin-bottom:12px;">Link YouTube</h3>
+      <p style="font-size:13px; line-height:1.6; margin-bottom:12px; opacity:.9;">
+        Google sign-in only logs you into STEMTAPE. To download songs, link the <strong>same Google account</strong> by uploading YouTube cookies from your browser.
+      </p>
+      <ol style="font-size:12px; line-height:1.7; margin:0 0 14px 18px; opacity:.85;">
+        <li>Install <strong>Get cookies.txt LOCALLY</strong> (Chrome/Edge/Firefox).</li>
+        <li>Go to <strong>youtube.com</strong> while logged into Google.</li>
+        <li>Export cookies → save as <code>cookies.txt</code>.</li>
+        <li>Upload the file below (cookies stay on your account only).</li>
+      </ol>
+      <input type="file" id="ytCookieFile" accept=".txt" style="width:100%; margin-bottom:12px; color:var(--cream);" />
+      <textarea id="ytCookiePaste" placeholder="Or paste cookies.txt contents here…" style="width:100%; min-height:90px; background:rgba(0,0,0,.35); border:1px solid rgba(200,137,42,.35); color:var(--cream); font-family:'Courier Prime',monospace; font-size:11px; padding:10px; margin-bottom:14px;"></textarea>
+      <div style="display:flex; gap:10px; justify-content:flex-end;">
+        <button type="button" onclick="closeYtModal()" style="background:transparent; border:1px solid rgba(200,137,42,.4); color:var(--paper); padding:8px 14px; cursor:pointer;">Cancel</button>
+        <button type="button" onclick="submitYtCookies()" style="background:var(--amber); border:none; color:#1a1006; padding:8px 14px; cursor:pointer; font-weight:bold;">Save</button>
+      </div>
+    </div>
+  </div>
 
   <header>
     <div class="tape-reel" id="reelAnim">
@@ -563,6 +588,11 @@
   async function startExtraction() {
     const url = document.getElementById('urlInput').value.trim();
     if (!url) { showToast('Please paste a YouTube Music URL first!'); return; }
+    if (!ytLinked) {
+      showToast('Link YouTube first (top-right → Link YouTube)');
+      openYtModal();
+      return;
+    }
     if (!/^(https?:\/\/)?music\.youtube\.com\/.+$/i.test(url)) {
       showToast('Only YouTube Music URLs (music.youtube.com) are supported!');
       return;
@@ -863,8 +893,74 @@
       showToast('Cassette Collection cleared.');
   }
 
+  let ytLinked = false;
+
+  function openYtModal() {
+    const m = document.getElementById('ytModal');
+    if (m) { m.style.display = 'flex'; }
+  }
+  function closeYtModal() {
+    const m = document.getElementById('ytModal');
+    if (m) { m.style.display = 'none'; }
+  }
+
+  async function refreshYtStatus() {
+    const statusEl = document.getElementById('ytAuthStatus');
+    const btn = document.getElementById('ytConnectBtn');
+    if (!statusEl) return;
+    try {
+      const res = await fetch('/api/youtube/status');
+      const data = await res.json();
+      ytLinked = !!data.linked;
+      if (data.linked) {
+        statusEl.textContent = data.source === 'server' ? 'YouTube: server linked ✓' : 'YouTube: your account ✓';
+        statusEl.style.color = '#8fd48f';
+        if (btn) { btn.textContent = 'Update'; }
+      } else {
+        statusEl.textContent = 'YouTube: not linked';
+        statusEl.style.color = 'var(--rust)';
+        if (btn) { btn.textContent = 'Link YouTube'; }
+      }
+    } catch (e) {
+      statusEl.textContent = 'YouTube: status unknown';
+    }
+  }
+
+  async function submitYtCookies() {
+    const fileInput = document.getElementById('ytCookieFile');
+    const paste = (document.getElementById('ytCookiePaste')?.value || '').trim();
+    const form = new FormData();
+    if (fileInput?.files?.length) {
+      form.append('cookies_file', fileInput.files[0]);
+    } else if (paste) {
+      const res = await fetch('/api/youtube/connect', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({cookies: paste}),
+      });
+      const data = await res.json();
+      if (!res.ok) { showToast(data.error || 'Failed to save cookies'); return; }
+      closeYtModal();
+      showToast('YouTube linked!');
+      refreshYtStatus();
+      return;
+    } else {
+      showToast('Upload or paste your cookies.txt first');
+      return;
+    }
+    const res = await fetch('/api/youtube/connect', { method: 'POST', body: form });
+    const data = await res.json();
+    if (!res.ok) { showToast(data.error || 'Failed to save cookies'); return; }
+    closeYtModal();
+    showToast('YouTube linked!');
+    refreshYtStatus();
+  }
+
   // Load history on startup
-  window.addEventListener('DOMContentLoaded', renderHistory);
+  window.addEventListener('DOMContentLoaded', () => {
+    renderHistory();
+    refreshYtStatus();
+  });
 
 </script>
 </body>
