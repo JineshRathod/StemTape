@@ -21,6 +21,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 from authlib.integrations.flask_client import OAuth
 from youtube_auth import has_youtube_auth, resolve_cookies_path, cookies_look_valid
+from youtube_download import extract_video_id, get_track_info, is_bot_block_error
 
 load_dotenv()
 
@@ -495,21 +496,30 @@ def get_yt_info(url: str, cookies_path: Optional[str] = None) -> dict:
     env = _yt_subprocess_env(cookies_path)
     cmd = [sys.executable, "-X", "utf8", "-m", "yt_dlp",
          "--dump-single-json", "--flat-playlist", "--no-warnings", "--quiet",
-         "--legacyserverconnect"]
+         "--legacyserverconnect",
+         "--extractor-args", "youtube:player_client=mweb,web,android"]
 
     if cookies_path:
         cmd.extend(["--cookies", cookies_path])
-    else:
-        cmd.extend(["--extractor-args", "youtube:player_client=mweb,web"])
-        
+
     cmd.append(url)
-    
+
     result = subprocess.run(
         cmd,
         capture_output=True, text=True,
-        encoding="utf-8", errors="replace", env=env, timeout=30,
+        encoding="utf-8", errors="replace", env=env, timeout=45,
     )
     if result.returncode != 0:
+        vid = extract_video_id(url)
+        if vid:
+            proxy_info = get_track_info(vid)
+            if proxy_info.get("ok"):
+                return proxy_info
+        err = (result.stderr or result.stdout or "")
+        if is_bot_block_error(err) and vid:
+            proxy_info = get_track_info(vid)
+            if proxy_info.get("ok"):
+                return proxy_info
         return {"title": "Unknown", "is_playlist": False, "entries": []}
     try:
         data = json.loads(result.stdout)
@@ -561,12 +571,13 @@ def run_one(url: str, stem: str, cwd: str, cookies_path: Optional[str] = None) -
 
 # ── main job ──────────────────────────────────────────────────────────────────
 
-def run_extraction(job_id: str, url: str, stem: str, user_cookies: Optional[str] = None):
+def run_extraction(job_id: str, url: str, stem: str):
     job = JOBS.get(job_id)
     if not job:
         return
     stop = threading.Event()
-    cookies_path = resolve_cookies_path(BASE_DIR, user_cookies, job_id=job_id)
+    # Server cookies only (HF YOUTUBE_COOKIES secret). Per-user cookies skipped — stale ones trigger bot blocks.
+    cookies_path = resolve_cookies_path(BASE_DIR, None)
     acquired = False
 
     try:
@@ -676,11 +687,6 @@ def run_extraction(job_id: str, url: str, stem: str, user_cookies: Optional[str]
     finally:
         if acquired:
             EXTRACTION_SEMAPHORE.release()
-        if cookies_path and user_cookies:
-            try:
-                Path(cookies_path).unlink(missing_ok=True)
-            except Exception:
-                pass
 
 
 # ── routes ────────────────────────────────────────────────────────────────────
@@ -787,11 +793,13 @@ def google_authorize():
 @app.route("/api/youtube/status")
 @login_required
 def youtube_status():
-    linked = has_youtube_auth(BASE_DIR, current_user.youtube_cookies)
-    source = None
-    if linked:
-        source = "user" if current_user.youtube_cookies else "server"
-    return jsonify({"linked": linked, "source": source})
+    # Proxy mirrors work without user setup; cookies are an optional boost only.
+    boosted = has_youtube_auth(BASE_DIR, current_user.youtube_cookies)
+    return jsonify({
+        "linked": True,
+        "source": "proxy",
+        "boosted": boosted,
+    })
 
 
 @app.route("/api/youtube/connect", methods=["POST"])
@@ -826,10 +834,6 @@ def extract():
     stem = data.get("stem", "vocals").strip().lower()
     if not url:
         return jsonify({"error": "No URL provided"}), 400
-    if not has_youtube_auth(BASE_DIR, current_user.youtube_cookies):
-        return jsonify({
-            "error": "Link your YouTube account first (upload browser cookies). Google sign-in alone does not grant YouTube access."
-        }), 403
     if not re.match(r'^(https?://)?music\.youtube\.com/.+$', url, re.IGNORECASE):
         return jsonify({"error": "Only YouTube Music URLs are supported"}), 400
     if stem not in VALID_STEMS:
@@ -843,12 +847,7 @@ def extract():
         message="⏳ Job queued...", output_file=None,
         track_name="", download_name="", is_zip=False, fact="")
 
-    threading.Thread(
-        target=run_extraction,
-        args=(job_id, url, stem),
-        kwargs={"user_cookies": current_user.youtube_cookies},
-        daemon=True,
-    ).start()
+    threading.Thread(target=run_extraction, args=(job_id, url, stem), daemon=True).start()
     return jsonify({"job_id": job_id})
 
 

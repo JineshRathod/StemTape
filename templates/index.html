@@ -230,9 +230,9 @@
     {% if user and user.is_authenticated %}
     <div style="position: absolute; top: 15px; right: 20px; font-size: 12px; color: var(--amber); z-index: 1000; text-align: right;">
       Logged in as <strong style="color: var(--cream);">{{ user.username }}</strong> | <a href="/logout" style="color: var(--rust); text-decoration: none;">Logout</a>
-      <div id="ytAuthBar" style="margin-top: 6px;">
-        <span id="ytAuthStatus" style="opacity: .85;">YouTube: checking…</span>
-        <button type="button" id="ytConnectBtn" onclick="openYtModal()" style="margin-left: 8px; background: transparent; border: 1px solid var(--amber); color: var(--amber); font-family: inherit; font-size: 11px; padding: 2px 8px; cursor: pointer; border-radius: 3px;">Link YouTube</button>
+      <div id="ytAuthBar" style="margin-top: 6px; display: none;">
+        <span id="ytAuthStatus" style="opacity: .85;"></span>
+        <button type="button" id="ytConnectBtn" onclick="openYtModal()" style="display:none;"></button>
       </div>
     </div>
     {% endif %}
@@ -588,11 +588,6 @@
   async function startExtraction() {
     const url = document.getElementById('urlInput').value.trim();
     if (!url) { showToast('Please paste a YouTube Music URL first!'); return; }
-    if (!ytLinked) {
-      showToast('Link YouTube first (top-right → Link YouTube)');
-      openYtModal();
-      return;
-    }
     if (!/^(https?:\/\/)?music\.youtube\.com\/.+$/i.test(url)) {
       showToast('Only YouTube Music URLs (music.youtube.com) are supported!');
       return;
@@ -893,7 +888,7 @@
       showToast('Cassette Collection cleared.');
   }
 
-  let ytLinked = false;
+  let ytLinked = true;
 
   function openYtModal() {
     const m = document.getElementById('ytModal');
@@ -905,25 +900,7 @@
   }
 
   async function refreshYtStatus() {
-    const statusEl = document.getElementById('ytAuthStatus');
-    const btn = document.getElementById('ytConnectBtn');
-    if (!statusEl) return;
-    try {
-      const res = await fetch('/api/youtube/status');
-      const data = await res.json();
-      ytLinked = !!data.linked;
-      if (data.linked) {
-        statusEl.textContent = data.source === 'server' ? 'YouTube: server linked ✓' : 'YouTube: your account ✓';
-        statusEl.style.color = '#8fd48f';
-        if (btn) { btn.textContent = 'Update'; }
-      } else {
-        statusEl.textContent = 'YouTube: not linked';
-        statusEl.style.color = 'var(--rust)';
-        if (btn) { btn.textContent = 'Link YouTube'; }
-      }
-    } catch (e) {
-      statusEl.textContent = 'YouTube: status unknown';
-    }
+    ytLinked = true;
   }
 
   async function submitYtCookies() {
