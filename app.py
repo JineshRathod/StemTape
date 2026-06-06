@@ -11,6 +11,7 @@ import time
 import urllib.request
 import urllib.parse
 from pathlib import Path
+from typing import Optional
 from flask import Flask, request, jsonify, send_file, render_template, redirect, url_for, session, flash
 from flask_cors import CORS
 from dotenv import load_dotenv
@@ -470,7 +471,7 @@ def build_lyrics_pdf(artist: str, title: str, lyrics: str, out_path: Path):
 
 # ── yt info ───────────────────────────────────────────────────────────────────
 
-def _yt_subprocess_env(cookies_path: str | None) -> dict:
+def _yt_subprocess_env(cookies_path: Optional[str]) -> dict:
     env = os.environ.copy()
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUTF8"] = "1"
@@ -479,7 +480,7 @@ def _yt_subprocess_env(cookies_path: str | None) -> dict:
     return env
 
 
-def get_yt_info(url: str, cookies_path: str | None = None) -> dict:
+def get_yt_info(url: str, cookies_path: Optional[str] = None) -> dict:
     env = _yt_subprocess_env(cookies_path)
     cmd = [sys.executable, "-X", "utf8", "-m", "yt_dlp",
          "--dump-single-json", "--flat-playlist", "--no-warnings", "--quiet",
@@ -526,7 +527,7 @@ def get_yt_info(url: str, cookies_path: str | None = None) -> dict:
 
 # ── single extraction ─────────────────────────────────────────────────────────
 
-def run_one(url: str, stem: str, cwd: str, cookies_path: str | None = None) -> Path:
+def run_one(url: str, stem: str, cwd: str, cookies_path: Optional[str] = None) -> Path:
     env = _yt_subprocess_env(cookies_path)
     before = set(OUTPUT_DIR.glob(f"*_{stem}.wav"))
     result = subprocess.run(
