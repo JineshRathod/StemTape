@@ -21,5 +21,22 @@ done
 echo "Updating yt-dlp to latest version..."
 pip install -U yt-dlp
 
+echo "Patching bgutil-ytdlp-pot-provider plugin..."
+python -c "
+import site, os
+for d in site.getsitepackages():
+    target = os.path.join(d, 'bgutil_ytdlp_pot_provider')
+    if os.path.exists(target):
+        for root, _, files in os.walk(target):
+            for f in files:
+                if f.endswith('.py'):
+                    p = os.path.join(root, f)
+                    with open(p, 'r', encoding='utf-8') as file:
+                        c = file.read()
+                    if 'once=True' in c:
+                        with open(p, 'w', encoding='utf-8') as file:
+                            file.write(c.replace(', once=True', '').replace('once=True', ''))
+"
+
 echo "Starting STEMTAPE..."
 exec python app.py
