@@ -557,7 +557,11 @@ def run_one(url: str, stem: str, cwd: str, cookies_path: Optional[str] = None) -
         encoding="utf-8", errors="replace", cwd=cwd, env=env,
     )
     if result.returncode != 0:
-        raise RuntimeError((result.stderr or result.stdout or "Unknown error")[-800:])
+        err_str = result.stderr or result.stdout or "Unknown error"
+        if "RuntimeError:" in err_str:
+            clean_err = err_str.split("RuntimeError:")[-1].strip()
+            raise RuntimeError(clean_err)
+        raise RuntimeError(err_str[-800:])
     after = set(OUTPUT_DIR.glob(f"*_{stem}.wav"))
     new   = after - before
     if new:
@@ -602,10 +606,19 @@ def run_extraction(job_id: str, url: str, stem: str):
             track = info_result.get("title")
             print(f"\n[DEBUG] yt-dlp found track title: '{track}'")
             
-            # If yt-dlp failed or we just got "Unknown", don't ask Gemini
+            # If yt-dlp failed or we just got "Unknown", fall back to db facts
             if not track or track == "Unknown" or track == url:
-                print("[DEBUG] Skipping Gemini request because track title is invalid.")
-                fact_result["fact"] = ""
+                print("[DEBUG] Skipping Gemini request because track title is invalid, using fallback.")
+                try:
+                    with app.app_context():
+                        from sqlalchemy.sql.expression import func
+                        fact_row = FallbackFact.query.order_by(func.random()).first()
+                        if fact_row:
+                            fact_result["fact"] = fact_row.fact
+                            if JOBS.get(job_id):
+                                JOBS[job_id]["fact"] = fact_row.fact
+                except Exception as e:
+                    print(f"Fallback fact error: {e}")
                 return
                 
             print(f"[DEBUG] Asking Gemini for a fact about: '{track}'...")

@@ -18,5 +18,8 @@ for i in $(seq 1 30); do
   sleep 1
 done
 
+echo "Updating yt-dlp to latest version..."
+pip install -U yt-dlp
+
 echo "Starting STEMTAPE..."
 exec python app.py
