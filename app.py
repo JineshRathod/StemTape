@@ -575,13 +575,13 @@ def run_one(url: str, stem: str, cwd: str, cookies_path: Optional[str] = None) -
 
 # ── main job ──────────────────────────────────────────────────────────────────
 
-def run_extraction(job_id: str, url: str, stem: str):
+def run_extraction(job_id: str, url: str, stem: str, user_cookies: Optional[str] = None):
     job = JOBS.get(job_id)
     if not job:
         return
     stop = threading.Event()
-    # Server cookies only (HF YOUTUBE_COOKIES secret). Per-user cookies skipped — stale ones trigger bot blocks.
-    cookies_path = resolve_cookies_path(BASE_DIR, None)
+    # Resolve cookies path using the provided user cookies to bypass IP blocks
+    cookies_path = resolve_cookies_path(BASE_DIR, user_cookies, job_id)
     acquired = False
 
     try:
@@ -855,12 +855,13 @@ def extract():
         return jsonify({"error": f"extractor.py not found"}), 500
 
     job_id = str(uuid.uuid4())
+    user_cookies = getattr(current_user, "youtube_cookies", None)
     JOBS[job_id] = dict(status="queued", progress=0, start_time=time.time(),
         user_id=current_user.id,
         message="⏳ Job queued...", output_file=None,
         track_name="", download_name="", is_zip=False, fact="")
 
-    threading.Thread(target=run_extraction, args=(job_id, url, stem), daemon=True).start()
+    threading.Thread(target=run_extraction, args=(job_id, url, stem, user_cookies), daemon=True).start()
     return jsonify({"job_id": job_id})
 
 
