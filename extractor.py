@@ -67,6 +67,13 @@ def _ydl_opts(output_path: Path, use_cookies: bool = False) -> dict:
         "retries": 3,
         "fragment_retries": 3,
     }
+    # TLS fingerprint impersonation via curl-cffi (bypass bot detection)
+    try:
+        import curl_cffi  # noqa: F401
+        opts["impersonate"] = "chrome"
+        print("🛡️  Using curl-cffi TLS impersonation")
+    except ImportError:
+        pass
     proxy = os.environ.get("HTTP_PROXY") or os.environ.get("HTTPS_PROXY")
     if proxy:
         opts["proxy"] = proxy

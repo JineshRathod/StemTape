@@ -1,7 +1,9 @@
 """YouTube audio download fallbacks — no user cookies required."""
+import json
 import re
 import subprocess
 import time
+import urllib.request
 from pathlib import Path
 from typing import List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
@@ -137,11 +139,59 @@ def fetch_via_piped(video_id: str) -> Tuple[Optional[str], str, str]:
     return None, "unknown_track", ""
 
 
+# ── Cobalt API fallback ──────────────────────────────────────────────────────
+
+COBALT_INSTANCES = [
+    "https://api.cobalt.tools",
+    "https://cobalt-api.kwiatekmiki.com",
+    "https://cobalt.api.timelessnesses.me",
+]
+
+
+def fetch_via_cobalt(video_id: str) -> Tuple[Optional[str], str, str]:
+    """Try Cobalt API instances to get an audio stream URL."""
+    yt_url = f"https://www.youtube.com/watch?v={video_id}"
+    headers = {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    }
+    payload = json.dumps({
+        "url": yt_url,
+        "downloadMode": "audio",
+        "audioFormat": "mp3",
+    }).encode("utf-8")
+
+    for base in COBALT_INSTANCES:
+        try:
+            api_url = f"{base.rstrip('/')}/"
+            req = urllib.request.Request(api_url, data=payload, headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            status = data.get("status")
+            if status in ("tunnel", "redirect", "stream"):
+                stream = data.get("url")
+                if stream:
+                    title = data.get("filename", "unknown_track")
+                    # Strip extension from filename for display
+                    title = re.sub(r'\.[a-zA-Z0-9]{2,4}$', '', title)
+                    print(f"✅ Cobalt stream via {base}")
+                    return stream, title, ""
+            elif status == "error":
+                print(f"Cobalt {base}: error - {data.get('error', {}).get('code', 'unknown')}")
+        except Exception as e:
+            print(f"Cobalt {base}: {e}")
+    return None, "unknown_track", ""
+
+
 def fetch_stream(video_id: str) -> Tuple[Optional[str], str, str]:
     url, title, artist = fetch_via_invidious(video_id)
     if url:
         return url, title, artist
-    return fetch_via_piped(video_id)
+    url, title, artist = fetch_via_piped(video_id)
+    if url:
+        return url, title, artist
+    return fetch_via_cobalt(video_id)
 
 
 def download_stream_to_mp3(stream_url: str, output_path: Path) -> Path:
