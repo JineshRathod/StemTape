@@ -23,19 +23,55 @@ pip install -U yt-dlp
 
 echo "Patching bgutil-ytdlp-pot-provider plugin..."
 python -c "
-import site, os
-for d in site.getsitepackages():
-    target = os.path.join(d, 'yt_dlp_plugins', 'extractor')
-    if os.path.exists(target):
-        for root, _, files in os.walk(target):
-            for f in files:
-                if f.startswith('getpot_bgutil_') and f.endswith('.py'):
-                    p = os.path.join(root, f)
-                    with open(p, 'r', encoding='utf-8') as file:
-                        c = file.read()
-                    if 'once=True' in c:
-                        with open(p, 'w', encoding='utf-8') as file:
-                            file.write(c.replace(', once=True', '').replace('once=True', ''))
+import os, glob
+
+# Find ALL yt_dlp_plugins/extractor dirs across every site-packages location
+search_dirs = set()
+
+# 1. System site-packages
+try:
+    import site
+    for d in site.getsitepackages():
+        p = os.path.join(d, 'yt_dlp_plugins', 'extractor')
+        if os.path.isdir(p):
+            search_dirs.add(p)
+except Exception:
+    pass
+
+# 2. User site-packages (critical for Docker USER installs)
+try:
+    import site
+    usp = site.getusersitepackages()
+    if usp:
+        p = os.path.join(usp, 'yt_dlp_plugins', 'extractor')
+        if os.path.isdir(p):
+            search_dirs.add(p)
+except Exception:
+    pass
+
+# 3. Direct package __path__ (most reliable fallback)
+try:
+    import yt_dlp_plugins.extractor as ext
+    for p in ext.__path__:
+        if os.path.isdir(p):
+            search_dirs.add(p)
+except Exception:
+    pass
+
+patched = 0
+for d in search_dirs:
+    for root, _, files in os.walk(d):
+        for f in files:
+            if f.startswith('getpot_bgutil_') and f.endswith('.py'):
+                p = os.path.join(root, f)
+                with open(p, 'r', encoding='utf-8') as fh:
+                    c = fh.read()
+                if 'once=True' in c:
+                    with open(p, 'w', encoding='utf-8') as fh:
+                        fh.write(c.replace(', once=True', '').replace('once=True', ''))
+                    patched += 1
+                    print(f'  Patched: {p}')
+print(f'  Total files patched: {patched}')
 "
 
 echo "Starting STEMTAPE..."
