@@ -25,11 +25,11 @@ echo "Patching bgutil-ytdlp-pot-provider plugin..."
 python -c "
 import site, os
 for d in site.getsitepackages():
-    target = os.path.join(d, 'bgutil_ytdlp_pot_provider')
+    target = os.path.join(d, 'yt_dlp_plugins', 'extractor')
     if os.path.exists(target):
         for root, _, files in os.walk(target):
             for f in files:
-                if f.endswith('.py'):
+                if f.startswith('getpot_bgutil_') and f.endswith('.py'):
                     p = os.path.join(root, f)
                     with open(p, 'r', encoding='utf-8') as file:
                         c = file.read()
