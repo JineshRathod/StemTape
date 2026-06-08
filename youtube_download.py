@@ -267,6 +267,70 @@ def fetch_via_innertube(video_id: str) -> Tuple[Optional[str], str, str]:
     return None, "unknown_track", ""
 
 
+def fetch_via_soundcloud(video_id: str) -> Tuple[Optional[str], str, str]:
+    """Fallback: Get YouTube metadata via oEmbed, then search and download from SoundCloud."""
+    print("Trying SoundCloud fallback...")
+    try:
+        # 1. Get YouTube metadata safely via oEmbed (never bot-blocked)
+        oembed_url = f"https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={video_id}&format=json"
+        opener = _get_urllib_opener()
+        req = urllib.request.Request(oembed_url, headers={"User-Agent": "Mozilla/5.0"})
+        with opener.open(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        
+        yt_title = data.get("title", "")
+        yt_author = data.get("author_name", "")
+        if not yt_title:
+            print("SoundCloud fallback failed: Could not get title from oEmbed")
+            return None, "unknown_track", ""
+
+        # Clean author string for better search results
+        clean_author = yt_author.replace(" - Topic", "").replace("VEVO", "")
+        search_query = f"{yt_title} {clean_author}".strip()
+        print(f"SoundCloud searching for: '{search_query}'")
+
+        # 2. Search SoundCloud via yt-dlp
+        cmd = [
+            "yt-dlp",
+            "--dump-single-json",
+            "--no-warnings",
+            "--quiet",
+            f"scsearch1:{search_query}"
+        ]
+        
+        # Pass proxy to yt-dlp if configured
+        proxy = os.environ.get("YOUTUBE_PROXY")
+        if proxy:
+            cmd.extend(["--proxy", proxy])
+
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+        if result.returncode != 0:
+            print(f"SoundCloud yt-dlp error: {result.stderr.strip()}")
+            return None, "unknown_track", ""
+
+        info = json.loads(result.stdout)
+        entries = info.get("entries", [info])
+        if not entries:
+            print("SoundCloud search returned no results.")
+            return None, "unknown_track", ""
+
+        sc_track = entries[0]
+        stream_url = sc_track.get("url")
+        if not stream_url:
+            print("SoundCloud track has no direct stream URL in dump.")
+            return None, "unknown_track", ""
+
+        title = sc_track.get("title", yt_title)
+        artist = sc_track.get("uploader", clean_author)
+        
+        print(f"✅ SoundCloud fallback success: {title}")
+        return stream_url, title, artist
+
+    except Exception as e:
+        print(f"SoundCloud fallback exception: {e}")
+        return None, "unknown_track", ""
+
+
 def fetch_stream(video_id: str) -> Tuple[Optional[str], str, str]:
     # 1. Try Innertube (direct YouTube API, most likely to work)
     url, title, artist = fetch_via_innertube(video_id)
@@ -280,6 +344,11 @@ def fetch_stream(video_id: str) -> Tuple[Optional[str], str, str]:
 
     # 3. Piped mirrors
     url, title, artist = fetch_via_piped(video_id)
+    if url:
+        return url, title, artist
+
+    # 4. Ultimate Fallback: SoundCloud Search
+    url, title, artist = fetch_via_soundcloud(video_id)
     if url:
         return url, title, artist
 
