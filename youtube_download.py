@@ -271,17 +271,28 @@ def fetch_via_soundcloud(video_id: str) -> Tuple[Optional[str], str, str]:
     """Fallback: Get YouTube metadata via oEmbed, then search and download from SoundCloud."""
     print("Trying SoundCloud fallback...")
     try:
-        # 1. Get YouTube metadata safely via oEmbed (never bot-blocked)
-        oembed_url = f"https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={video_id}&format=json"
-        opener = _get_urllib_opener()
-        req = urllib.request.Request(oembed_url, headers={"User-Agent": "Mozilla/5.0"})
-        with opener.open(req, timeout=10) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+        # 1. Get YouTube metadata safely via noembed (third party oEmbed proxy)
+        oembed_urls = [
+            f"https://noembed.com/embed?url=https://www.youtube.com/watch?v={video_id}",
+            f"https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={video_id}&format=json"
+        ]
         
+        data = {}
+        for oembed_url in oembed_urls:
+            try:
+                opener = _get_urllib_opener()
+                req = urllib.request.Request(oembed_url, headers={"User-Agent": "Mozilla/5.0"})
+                with opener.open(req, timeout=10) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    if data.get("title"):
+                        break
+            except Exception as e:
+                print(f"oEmbed fetch failed for {oembed_url}: {e}")
+                
         yt_title = data.get("title", "")
         yt_author = data.get("author_name", "")
         if not yt_title:
-            print("SoundCloud fallback failed: Could not get title from oEmbed")
+            print("SoundCloud fallback failed: Could not get title from any oEmbed provider")
             return None, "unknown_track", ""
 
         # Clean author string for better search results
@@ -328,6 +339,8 @@ def fetch_via_soundcloud(video_id: str) -> Tuple[Optional[str], str, str]:
 
     except Exception as e:
         print(f"SoundCloud fallback exception: {e}")
+        import traceback
+        traceback.print_exc()
         return None, "unknown_track", ""
 
 
