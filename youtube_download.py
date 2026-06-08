@@ -278,6 +278,7 @@ def fetch_via_soundcloud(video_id: str) -> Tuple[Optional[str], str, str]:
         ]
         
         data = {}
+        err_log = []
         for oembed_url in oembed_urls:
             try:
                 opener = _get_urllib_opener()
@@ -287,13 +288,12 @@ def fetch_via_soundcloud(video_id: str) -> Tuple[Optional[str], str, str]:
                     if data.get("title"):
                         break
             except Exception as e:
-                print(f"oEmbed fetch failed for {oembed_url}: {e}")
+                err_log.append(f"{oembed_url}: {e}")
                 
         yt_title = data.get("title", "")
         yt_author = data.get("author_name", "")
         if not yt_title:
-            print("SoundCloud fallback failed: Could not get title from any oEmbed provider")
-            return None, "unknown_track", ""
+            raise Exception(f"Could not get title from oEmbed. Logs: {err_log}")
 
         # Clean author string for better search results
         clean_author = yt_author.replace(" - Topic", "").replace("VEVO", "")
@@ -316,20 +316,17 @@ def fetch_via_soundcloud(video_id: str) -> Tuple[Optional[str], str, str]:
 
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
         if result.returncode != 0:
-            print(f"SoundCloud yt-dlp error: {result.stderr.strip()}")
-            return None, "unknown_track", ""
+            raise Exception(f"yt-dlp error: {result.stderr.strip()}")
 
         info = json.loads(result.stdout)
         entries = info.get("entries", [info])
         if not entries:
-            print("SoundCloud search returned no results.")
-            return None, "unknown_track", ""
+            raise Exception("SoundCloud search returned no results.")
 
         sc_track = entries[0]
         stream_url = sc_track.get("url")
         if not stream_url:
-            print("SoundCloud track has no direct stream URL in dump.")
-            return None, "unknown_track", ""
+            raise Exception(f"SoundCloud track has no direct stream URL in dump. Keys: {list(sc_track.keys())}")
 
         title = sc_track.get("title", yt_title)
         artist = sc_track.get("uploader", clean_author)
@@ -341,7 +338,7 @@ def fetch_via_soundcloud(video_id: str) -> Tuple[Optional[str], str, str]:
         print(f"SoundCloud fallback exception: {e}")
         import traceback
         traceback.print_exc()
-        return None, "unknown_track", ""
+        raise e
 
 
 def fetch_stream(video_id: str) -> Tuple[Optional[str], str, str]:
