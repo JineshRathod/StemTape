@@ -874,38 +874,38 @@ def extract():
 def diag_youtube():
     """Diagnostic endpoint to test YouTube fallback methods from the server."""
     video_id = request.args.get("v", "4ptgVKcTYsE")
+    only = request.args.get("only")
     
-    # Run test script locally in process
     results = {}
+    from youtube_download import fetch_via_innertube, fetch_via_invidious, fetch_via_piped, fetch_via_soundcloud
     
-    # Test Innertube
-    try:
-        from youtube_download import fetch_via_innertube, fetch_via_invidious, fetch_via_piped, fetch_via_soundcloud
-        url, title, artist = fetch_via_innertube(video_id)
-        results["innertube"] = {"ok": bool(url), "title": title, "artist": artist}
-    except Exception as e:
-        results["innertube"] = {"ok": False, "error": str(e)}
+    if not only or only == "innertube":
+        try:
+            url, title, artist = fetch_via_innertube(video_id)
+            results["innertube"] = {"ok": bool(url), "title": title, "artist": artist}
+        except Exception as e:
+            results["innertube"] = {"ok": False, "error": str(e)}
 
-    # Test Invidious
-    try:
-        url, title, artist = fetch_via_invidious(video_id)
-        results["invidious"] = {"ok": bool(url), "title": title, "artist": artist}
-    except Exception as e:
-        results["invidious"] = {"ok": False, "error": str(e)}
+    if not only or only == "invidious":
+        try:
+            url, title, artist = fetch_via_invidious(video_id)
+            results["invidious"] = {"ok": bool(url), "title": title, "artist": artist}
+        except Exception as e:
+            results["invidious"] = {"ok": False, "error": str(e)}
 
-    # Test Piped
-    try:
-        url, title, artist = fetch_via_piped(video_id)
-        results["piped"] = {"ok": bool(url), "title": title, "artist": artist}
-    except Exception as e:
-        results["piped"] = {"ok": False, "error": str(e)}
+    if not only or only == "piped":
+        try:
+            url, title, artist = fetch_via_piped(video_id)
+            results["piped"] = {"ok": bool(url), "title": title, "artist": artist}
+        except Exception as e:
+            results["piped"] = {"ok": False, "error": str(e)}
         
-    # Test SoundCloud
-    try:
-        url, title, artist = fetch_via_soundcloud(video_id)
-        results["soundcloud"] = {"ok": bool(url), "title": title, "artist": artist}
-    except Exception as e:
-        results["soundcloud"] = {"ok": False, "error": str(e)}
+    if not only or only == "soundcloud":
+        try:
+            url, title, artist = fetch_via_soundcloud(video_id)
+            results["soundcloud"] = {"ok": bool(url), "title": title, "artist": artist}
+        except Exception as e:
+            results["soundcloud"] = {"ok": False, "error": str(e)}
         
     return jsonify(results)
 
