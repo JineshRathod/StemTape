@@ -306,6 +306,8 @@ def fetch_via_soundcloud(video_id: str) -> Tuple[Optional[str], str, str]:
             "--dump-single-json",
             "--no-warnings",
             "--quiet",
+            "--force-ipv4",
+            "--rm-cache-dir",
             f"scsearch1:{search_query}"
         ]
         
