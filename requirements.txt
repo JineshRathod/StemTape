@@ -15,4 +15,4 @@ Flask-Login
 Authlib
 requests
 psycopg2-binary
-lyricsgenius# fixed rebuild
+lyricsgenius
