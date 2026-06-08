@@ -18,8 +18,9 @@ for i in $(seq 1 30); do
   sleep 1
 done
 
-echo "Updating yt-dlp to latest version..."
-pip install -U yt-dlp
+echo "Updating yt-dlp to latest nightly + upgrading POT provider..."
+pip install -U "yt-dlp[default]" bgutil-ytdlp-pot-provider curl-cffi
+pip install --pre -U yt-dlp 2>/dev/null || true
 
 echo "Patching bgutil-ytdlp-pot-provider plugin..."
 python -c "

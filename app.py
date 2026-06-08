@@ -497,7 +497,8 @@ def get_yt_info(url: str, cookies_path: Optional[str] = None) -> dict:
     cmd = [sys.executable, "-X", "utf8", "-m", "yt_dlp",
          "--dump-single-json", "--flat-playlist", "--no-warnings", "--quiet",
          "--legacyserverconnect",
-         "--extractor-args", "youtube:player_client=mweb,web,android"]
+         "--impersonate", "chrome",
+         "--extractor-args", "youtube:player_client=default"]
 
     if cookies_path:
         cmd.extend(["--cookies", cookies_path])

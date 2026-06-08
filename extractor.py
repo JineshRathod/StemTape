@@ -62,7 +62,7 @@ def _ydl_opts(output_path: Path, use_cookies: bool = False) -> dict:
         }],
         "legacyserverconnect": True,
         "extractor_args": {
-            "youtube": {"player_client": ["mweb", "web", "android", "tv_embedded"]},
+            "youtube": {"player_client": ["default"]},
         },
         "retries": 3,
         "fragment_retries": 3,
