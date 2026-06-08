@@ -74,7 +74,7 @@ def _ydl_opts(output_path: Path, use_cookies: bool = False) -> dict:
         print("🛡️  Using curl-cffi TLS impersonation")
     except ImportError:
         pass
-    proxy = os.environ.get("HTTP_PROXY") or os.environ.get("HTTPS_PROXY")
+    proxy = os.environ.get("YOUTUBE_PROXY") or os.environ.get("HTTP_PROXY") or os.environ.get("HTTPS_PROXY")
     if proxy:
         opts["proxy"] = proxy
     if use_cookies:

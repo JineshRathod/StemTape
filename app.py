@@ -500,6 +500,10 @@ def get_yt_info(url: str, cookies_path: Optional[str] = None) -> dict:
          "--impersonate", "chrome",
          "--extractor-args", "youtube:player_client=default"]
 
+    yt_proxy = os.environ.get("YOUTUBE_PROXY")
+    if yt_proxy:
+        cmd.extend(["--proxy", yt_proxy])
+
     if cookies_path:
         cmd.extend(["--cookies", cookies_path])
 

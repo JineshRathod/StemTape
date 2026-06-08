@@ -10,8 +10,23 @@ from typing import List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 import requests
+import os
 
 _CACHE = {"invidious": [], "piped": [], "ts": 0.0}
+
+def _get_proxies() -> Optional[dict]:
+    proxy = os.environ.get("YOUTUBE_PROXY")
+    if proxy:
+        return {"http": proxy, "https": proxy}
+    return None
+
+def _get_urllib_opener():
+    proxy = os.environ.get("YOUTUBE_PROXY")
+    if proxy:
+        handler = urllib.request.ProxyHandler({'http': proxy, 'https': proxy})
+        return urllib.request.build_opener(handler)
+    return urllib.request.build_opener()
+
 _CACHE_TTL = 300
 
 # Ordered by reliability — working instances first
@@ -39,8 +54,9 @@ def _fetch_live_instances() -> Tuple[List[str], List[str]]:
         return _CACHE["invidious"], _CACHE["piped"]
 
     inv, piped = [], []
+    proxies = _get_proxies()
     try:
-        r = requests.get("https://api.invidious.io/instances.json?sort_by=health", timeout=12)
+        r = requests.get("https://api.invidious.io/instances.json?sort_by=health", timeout=12, proxies=proxies)
         for _name, info in r.json():
             if info.get("type") != "https":
                 continue
@@ -54,7 +70,7 @@ def _fetch_live_instances() -> Tuple[List[str], List[str]]:
         print(f"Instance list (invidious) failed: {e}")
 
     try:
-        r = requests.get("https://piped-instances.kavin.rocks/", timeout=12)
+        r = requests.get("https://piped-instances.kavin.rocks/", timeout=12, proxies=proxies)
         for item in r.json():
             api = item.get("api_url")
             if api:
@@ -100,9 +116,10 @@ def _pick_audio_url(formats: list) -> Optional[str]:
 def fetch_via_invidious(video_id: str) -> Tuple[Optional[str], str, str]:
     instances, _ = _fetch_live_instances()
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"}
+    proxies = _get_proxies()
     for base in instances:
         try:
-            r = requests.get(f"{base}/api/v1/videos/{video_id}", timeout=15, headers=headers)
+            r = requests.get(f"{base}/api/v1/videos/{video_id}", timeout=15, headers=headers, proxies=proxies)
             if r.status_code != 200:
                 print(f"Invidious {base}: HTTP {r.status_code}")
                 continue
@@ -129,9 +146,10 @@ def fetch_via_invidious(video_id: str) -> Tuple[Optional[str], str, str]:
 def fetch_via_piped(video_id: str) -> Tuple[Optional[str], str, str]:
     _, instances = _fetch_live_instances()
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"}
+    proxies = _get_proxies()
     for base in instances:
         try:
-            r = requests.get(f"{base}/streams/{video_id}", timeout=15, headers=headers)
+            r = requests.get(f"{base}/streams/{video_id}", timeout=15, headers=headers, proxies=proxies)
             if r.status_code != 200:
                 print(f"Piped {base}: HTTP {r.status_code}")
                 continue
@@ -208,7 +226,8 @@ def fetch_via_innertube(video_id: str) -> Tuple[Optional[str], str, str]:
             }
 
             req = urllib.request.Request(_INNERTUBE_API_URL, data=payload, headers=headers, method="POST")
-            with urllib.request.urlopen(req, timeout=15) as resp:
+            opener = _get_urllib_opener()
+            with opener.open(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
 
             # Check for playability errors
