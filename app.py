@@ -866,6 +866,40 @@ def extract():
     return jsonify({"job_id": job_id})
 
 
+@app.route("/diag_youtube")
+def diag_youtube():
+    """Diagnostic endpoint to test YouTube fallback methods from the server."""
+    video_id = request.args.get("v", "4ptgVKcTYsE")
+    
+    # Run test script locally in process
+    results = {}
+    
+    # Test Innertube
+    try:
+        from youtube_download import fetch_via_innertube, fetch_via_invidious, fetch_via_piped
+        url, title, artist = fetch_via_innertube(video_id)
+        results["innertube"] = {"ok": bool(url), "title": title, "artist": artist}
+    except Exception as e:
+        results["innertube"] = {"ok": False, "error": str(e)}
+
+    # Test Invidious
+    try:
+        url, title, artist = fetch_via_invidious(video_id)
+        results["invidious"] = {"ok": bool(url), "title": title, "artist": artist}
+    except Exception as e:
+        results["invidious"] = {"ok": False, "error": str(e)}
+
+    # Test Piped
+    try:
+        url, title, artist = fetch_via_piped(video_id)
+        results["piped"] = {"ok": bool(url), "title": title, "artist": artist}
+    except Exception as e:
+        results["piped"] = {"ok": False, "error": str(e)}
+        
+    return jsonify(results)
+
+
+
 @app.route("/status/<job_id>")
 @login_required
 def status(job_id):
