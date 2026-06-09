@@ -55,6 +55,10 @@ music_extractor/
 └── separated/              # Temp Demucs output (auto-created)
 ```
 
+## ⚠️ Known Issues
+
+- **YouTube Bot Detection**: When deploying or hosting this application live on cloud servers (like AWS, Render, or Hugging Face Spaces), YouTube's anti-bot security systems may detect the server's IP address and block video downloads. You might see errors like "Sign in to confirm you're not a bot." While the application uses multiple fallbacks (like Invidious proxies and iOS/Android spoofing) to bypass this, cloud hosting remains highly susceptible to blocks. Running the application locally on your own machine usually works flawlessly.
+
 ## 🤝 Contributing
 
 Contributions are welcome! If you're a developer or music nerd who wants to add features, fix bugs, or improve the AI models used, feel free to open an issue or submit a pull request.
