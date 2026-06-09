@@ -119,7 +119,7 @@ OUTPUT_DIR.mkdir(exist_ok=True)
 VALID_STEMS = {"vocals", "drums", "bass", "melody", "instrumental"}
 EXTRACTOR   = BASE_DIR / "extractor.py"
 
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "AIzaSyDf4RIvr9tNSDh0qHQOLUURFqwcSQh05YM").strip()
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 
 # ── garbage collector ─────────────────────────────────────────────────────────
 
