@@ -1,103 +1,64 @@
----
-title: StemTape
-emoji: 📼
-colorFrom: yellow
-colorTo: red
-sdk: docker
-app_port: 7860
-pinned: false
----
+<h1 align="center">
+  🎛️ STEMTAPE — Music Stem Extractor
+</h1>
 
-# 🎛️ STEMTAPE — Music Stem Extractor
+<p align="center">
+  <strong>A powerful, retro lo-fi web app for music nerds to extract stems, lyrics, and trivia from any YouTube track.</strong>
+</p>
 
-A retro lo-fi themed web app that downloads any YouTube song and splits it into stems using AI (Demucs).
+## 🎵 What is StemTape?
 
----
+StemTape is an open-source tool designed specifically for **musicians, producers, DJs, and music nerds**. Whether you want to learn that complex bassline, sample an isolated drum break, sing karaoke without the original vocals, or study the production of your favorite tracks, StemTape makes it incredibly easy.
+
+Give it a YouTube link, and StemTape uses state-of-the-art AI to split the song into distinct audio stems. Plus, it automatically fetches the lyrics to create a beautifully formatted PDF lyric sheet and uses AI to uncover fascinating behind-the-scenes trivia about the track.
+
+## ✨ Features for Music Nerds
+
+- **🔬 AI-Powered Stem Separation**: Powered by [Demucs](https://github.com/facebookresearch/demucs), separate any song into 5 distinct outputs:
+  - **Vocals**: Isolate the singing for acapellas or remixing.
+  - **Drums**: Snag clean drum loops, kicks, snares, and cymbals.
+  - **Bass**: Hear exactly what the bass player is doing to learn complex riffs.
+  - **Melody / Other**: Isolate guitars, synths, pianos, and strings.
+  - **Instrumental**: Full track minus vocals (perfect for karaoke or MCing).
+- **📝 Automatic Lyric Sheets**: Generates a gorgeous, printable PDF lyric sheet for the downloaded track, supporting multiple languages and alphabets.
+- **🧠 AI Music Trivia**: Uses Gemini AI to fetch a hyper-specific, fascinating music fact about the song's production, chart history, or behind-the-scenes stories while you wait for the stems to process.
+- **💽 Playlist & Album Support**: Paste a YouTube playlist link, and StemTape will batch-process every track and hand you a neat ZIP file of your stems.
+- **🛡️ Unstoppable Downloading**: Uses a robust waterfall of fallback methods to ensure audio downloads successfully (yt-dlp, Invidious/Piped proxies, YouTube Innertube spoofing, and SoundCloud fallbacks).
+- **📼 Aesthetic Interface**: A beautiful, responsive retro lo-fi web interface that makes extracting music a vibe.
+
+## 🛠️ Technology Stack
+
+- **Backend**: Python, Flask, SQLAlchemy, Flask-Login, Authlib
+- **Audio Processing**: Demucs (PyTorch), FFmpeg, Pydub
+- **Downloading**: yt-dlp, curl-cffi
+- **Lyrics & PDF**: LRCLIB, Genius API, ReportLab
+- **AI Trivia**: Google Gemini API
+
+## 🚀 Getting Started
+
+Ready to start tearing apart your favorite tracks? 
+
+👉 **Check out the [USAGE.md](USAGE.md) file for complete installation, setup, and usage instructions.**
 
 ## 📁 Project Structure
 
-```
-music_stem_app/
-├── app.py               ← Flask backend
-├── requirements.txt     ← Python dependencies
-├── templates/
-│   └── index.html       ← Frontend UI
-├── output/              ← Extracted WAV stems (auto-created)
-└── temp/                ← Temp processing files (auto-created)
-```
-
----
-
-## ⚙️ Setup (One-Time)
-
-### 1. Install Python dependencies
-
-```bash
-pip install flask flask-cors
+```text
+music_extractor/
+├── app.py                  # Main Flask application & routes
+├── extractor.py            # Demucs audio separation logic
+├── youtube_download.py     # Robust YouTube audio downloading module
+├── requirements.txt        # Python dependencies
+├── templates/              # HTML templates (Frontend UI)
+├── static/                 # CSS, JS, and image assets
+├── output/                 # Extracted WAV stems & ZIPs (auto-created)
+├── temp/                   # Temp processing files (auto-created)
+└── separated/              # Temp Demucs output (auto-created)
 ```
 
-### 2. Install yt-dlp
+## 🤝 Contributing
 
-```bash
-pip install yt-dlp
-```
+Contributions are welcome! If you're a developer or music nerd who wants to add features, fix bugs, or improve the AI models used, feel free to open an issue or submit a pull request.
 
-### 3. Install Demucs
+## ⚖️ Disclaimer
 
-```bash
-pip install demucs
-```
-
-### 4. Install FFmpeg
-
-**Windows:**
-```bash
-pip install static-ffmpeg
-```
-Then add this to the top of `app.py` if needed:
-```python
-import static_ffmpeg
-static_ffmpeg.add_paths()
-```
-
-**Mac:**
-```bash
-brew install ffmpeg
-```
-
-**Linux:**
-```bash
-sudo apt install ffmpeg
-```
-
----
-
-## 🚀 Run the App
-
-```bash
-cd music_stem_app
-python app.py
-```
-
-Then open your browser at: **http://localhost:5000**
-
----
-
-## 🎵 Available Stems
-
-| Stem         | What you get                              |
-|--------------|-------------------------------------------|
-| Vocals       | Isolated voice / singing                  |
-| Drums        | Kick, snare, hi-hats, cymbals             |
-| Bass         | Bass guitar or synth bass                 |
-| Melody       | Guitars, piano, synths, strings           |
-| Instrumental | Full beat without vocals (karaoke track)  |
-
----
-
-## 📝 Notes
-
-- First run downloads the Demucs AI model (~80MB), stored in cache.
-- Processing a 3-min song takes ~12–15 seconds on a modern CPU.
-- Output files are 44.1kHz 16-bit WAV (~30MB per 3-min stem).
-- Files are saved to the `output/` folder and served for direct download.
+StemTape is designed for educational purposes, personal study, and transformative remixing. Please respect the copyright of the original artists and do not distribute isolated stems or unauthorized remixes without permission.
